@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -37,6 +38,7 @@ public final class ModRegistry {
     public static final List<Item> EXCAVATORS = new ArrayList<>();
 
     public static DataComponentType<BackpackUpgrades> UPGRADES;
+    public static DataComponentType<BlockPos> FLATTENER_POS;
     public static AttachmentType<ItemStack> EQUIPPED;
     public static AttachmentType<HomeLocation> HOME_LOCATION;
     public static AttachmentType<Boolean> XP_MARK;
@@ -49,11 +51,14 @@ public final class ModRegistry {
     public static Item GOLD_COIN;
     public static Item PIXEL_SHOP;
     public static Item PIXEL_SHOP_EDITOR;
+    public static Item PIXEL_TRADE;
+    public static Item PIXEL_FLATTENER;
     public static Item PIXEL_RETURN_STONE;
     public static Item PIXEL_WAYSTONE_ITEM;
     public static Item PIXEL_STORAGE;
     public static Item PIXEL_PORTAL;
     public static Item PIXEL_HOUSE;
+    public static Item PIXEL_FARM;
     public static Item PIXEL_TOWER;
     public static Item PIXEL_STORE_SPAWNER;
 
@@ -74,6 +79,11 @@ public final class ModRegistry {
                 DataComponentType.<BackpackUpgrades>builder()
                         .persistent(BackpackUpgrades.CODEC)
                         .networkSynchronized(BackpackUpgrades.STREAM_CODEC).build());
+
+        FLATTENER_POS = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, BackpackMod.id("flattener_pos"),
+                DataComponentType.<BlockPos>builder()
+                        .persistent(BlockPos.CODEC)
+                        .networkSynchronized(BlockPos.STREAM_CODEC).build());
 
         EQUIPPED = AttachmentRegistry.create(BackpackMod.id("equipped_backpack"), b -> b
                 .persistent(ItemStack.OPTIONAL_CODEC)
@@ -128,6 +138,8 @@ public final class ModRegistry {
         GOLD_COIN = item("gold_coin", Item::new, new Item.Properties());
         PIXEL_SHOP = item("pixel_shop", PixelShopItem::new, new Item.Properties());
         PIXEL_SHOP_EDITOR = item("pixel_shop_editor", ShopEditorItem::new, new Item.Properties());
+        PIXEL_TRADE = item("pixel_trade", PixelTradeItem::new, new Item.Properties());
+        PIXEL_FLATTENER = item("pixel_flattener", PixelFlattenerItem::new, new Item.Properties());
         PIXEL_RETURN_STONE = item("pixel_return_stone", ReturnStoneItem::new, new Item.Properties());
         PIXEL_WAYSTONE_ITEM = item("pixel_waystone",
                 props -> new BlockItem(PIXEL_WAYSTONE_BLOCK, props),
@@ -135,6 +147,7 @@ public final class ModRegistry {
         PIXEL_STORAGE = item("pixel_storage", PixelStorageItem::new, new Item.Properties());
         PIXEL_PORTAL = item("pixel_portal", PixelPortalItem::new, new Item.Properties());
         PIXEL_HOUSE = item("pixel_house", PixelHouseItem::new, new Item.Properties());
+        PIXEL_FARM = item("pixel_farm", PixelFarmItem::new, new Item.Properties());
         PIXEL_TOWER = item("pixel_tower", PixelTowerItem::new, new Item.Properties());
         PIXEL_STORE_SPAWNER = item("pixel_store_spawner", StoreSpawnerItem::new, new Item.Properties());
 

@@ -1,8 +1,13 @@
 package com.backpackmod.client;
 
+import com.backpackmod.BackpackFilterPayloads;
 import com.backpackmod.BackpackMenu;
+import com.backpackmod.BackpackUpgrades;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -10,25 +15,32 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
- * Procedural Minecraft-beveled backpack GUI with live Search Bar and docked side toolbar for
- * Magnet, Auto-Feed, Auto-Refill, Auto-Compact, Sort, Deposit Matching, Deposit All, and Pull All.
+ * Procedural Minecraft-beveled backpack GUI with live Search Bar, docked side toolbar for
+ * Magnet, Magnet Ignore Filter, Auto-Feed, Auto-Refill, Auto-Compact, Sort, Deposit & Pull actions.
  */
 public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private static final int TOOLBAR_W = 28;
     private static final int BTN_W = 22;
     private static final int BTN_H = 16;
     private static final int BTN_GAP = 2;
+    private static final int FILTER_PANEL_W = 72;
+    private static final int FILTER_PANEL_H = 104;
 
     private EditBox searchBox;
     private String searchQuery = "";
 
     private Button magnetButton;
+    private Button filterToggleButton;
     private Button feedButton;
     private Button refillButton;
     private Button compactButton;
@@ -38,12 +50,24 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private boolean lastRefillState;
     private boolean lastCompactState;
 
+    private boolean filterPanelOpen = false;
+    private List<String> ignoredIds = new ArrayList<>();
+    private final List<Button> filterWidgets = new ArrayList<>();
+
     public BackpackScreen(BackpackMenu menu, Inventory inv, Component title) {
         super(menu, inv, title, BackpackMenu.width(menu.tier()), BackpackMenu.height(menu.tier()));
         this.titleLabelX = 8;
         this.titleLabelY = 6;
         this.inventoryLabelX = (this.imageWidth - 162) / 2;
         this.inventoryLabelY = 18 + menu.tier().rows * 18 + 3;
+    }
+
+    public void updateMagnetFilter(List<String> ids) {
+        this.ignoredIds = new ArrayList<>(ids);
+        refreshFilterToggleLabel();
+        if (this.filterPanelOpen) {
+            rebuildFilterPanelWidgets();
+        }
     }
 
     @Override
@@ -71,14 +95,20 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
 
         this.magnetButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_MAGNET))
                 .bounds(bx, by, BTN_W, BTN_H).build());
-        this.feedButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_FEED))
+        this.filterToggleButton = addRenderableWidget(Button.builder(Component.empty(), b -> {
+                    this.filterPanelOpen = !this.filterPanelOpen;
+                    rebuildFilterPanelWidgets();
+                    refreshFilterToggleLabel();
+                })
                 .bounds(bx, by + step, BTN_W, BTN_H).build());
-        this.refillButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_REFILL))
+        this.feedButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_FEED))
                 .bounds(bx, by + step * 2, BTN_W, BTN_H).build());
-        this.compactButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_COMPACT))
+        this.refillButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_REFILL))
                 .bounds(bx, by + step * 3, BTN_W, BTN_H).build());
+        this.compactButton = addRenderableWidget(Button.builder(Component.empty(), b -> sendButton(BackpackMenu.BTN_TOGGLE_COMPACT))
+                .bounds(bx, by + step * 4, BTN_W, BTN_H).build());
 
-        int actionStart = by + step * 4 + 4;
+        int actionStart = by + step * 5 + 4;
         addRenderableWidget(Button.builder(Component.literal("⇅"), b -> sendButton(BackpackMenu.BTN_SORT))
                 .bounds(bx, actionStart, BTN_W, BTN_H)
                 .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.sort_tooltip")))
@@ -97,6 +127,71 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
                 .build());
 
         refreshToggleButtons(true);
+        refreshFilterToggleLabel();
+        rebuildFilterPanelWidgets();
+        ClientPlayNetworking.send(new BackpackFilterPayloads.FilterActionPayload(
+                BackpackFilterPayloads.ACTION_REQUEST_SYNC, ""));
+    }
+
+    private void rebuildFilterPanelWidgets() {
+        for (Button w : this.filterWidgets) {
+            removeWidget(w);
+        }
+        this.filterWidgets.clear();
+        if (!this.filterPanelOpen) return;
+
+        int fx = this.leftPos - FILTER_PANEL_W - 2;
+        int fy = this.topPos + 4;
+        int gridX = fx + 9;
+        int gridY = fy + 20;
+
+        for (int idx = 0; idx < BackpackUpgrades.MAX_FILTER_ITEMS; idx++) {
+            int col = idx % 3;
+            int row = idx / 3;
+            int sx = gridX + col * 18;
+            int sy = gridY + row * 18;
+            final int slotIdx = idx;
+
+            String existingId = slotIdx < ignoredIds.size() ? ignoredIds.get(slotIdx) : null;
+            Component tip = existingId != null
+                    ? Component.translatable("gui.backpackmod.filter_slot_filled_tip", resolveStack(existingId).getHoverName())
+                    : Component.translatable("gui.backpackmod.filter_slot_empty_tip");
+
+            Button slotBtn = addRenderableWidget(Button.builder(Component.empty(), b -> handleFilterSlotClick(slotIdx))
+                    .bounds(sx, sy, 18, 18)
+                    .tooltip(Tooltip.create(tip))
+                    .build());
+            this.filterWidgets.add(slotBtn);
+        }
+
+        Button clearBtn = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.backpackmod.filter_clear_btn").withStyle(ChatFormatting.RED),
+                        b -> ClientPlayNetworking.send(new BackpackFilterPayloads.FilterActionPayload(
+                                BackpackFilterPayloads.ACTION_CLEAR, "")))
+                .bounds(fx + 8, fy + FILTER_PANEL_H - 22, FILTER_PANEL_W - 16, 15)
+                .build());
+        this.filterWidgets.add(clearBtn);
+    }
+
+    private void handleFilterSlotClick(int slotIdx) {
+        ItemStack carried = this.menu.getCarried();
+        if (!carried.isEmpty()) {
+            String id = BuiltInRegistries.ITEM.getKey(carried.getItem()).toString();
+            ClientPlayNetworking.send(new BackpackFilterPayloads.FilterActionPayload(
+                    BackpackFilterPayloads.ACTION_ADD, id));
+        } else if (slotIdx < ignoredIds.size()) {
+            ClientPlayNetworking.send(new BackpackFilterPayloads.FilterActionPayload(
+                    BackpackFilterPayloads.ACTION_REMOVE, ignoredIds.get(slotIdx)));
+        }
+    }
+
+    private void refreshFilterToggleLabel() {
+        if (this.filterToggleButton == null) return;
+        boolean hasItems = !this.ignoredIds.isEmpty();
+        this.filterToggleButton.setMessage(Component.literal("⊘")
+                .withStyle(this.filterPanelOpen ? ChatFormatting.GOLD : (hasItems ? ChatFormatting.YELLOW : ChatFormatting.GRAY), ChatFormatting.BOLD));
+        this.filterToggleButton.setTooltip(Tooltip.create(Component.translatable(
+                "gui.backpackmod.filter_btn_tooltip", this.ignoredIds.size(), BackpackUpgrades.MAX_FILTER_ITEMS)));
     }
 
     @Override
@@ -107,7 +202,7 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
                 return true;
             }
             if (this.searchBox.keyPressed(event)) return true;
-            return true; // prevent 'E' or 'B' from closing the backpack while typing
+            return true;
         }
         return super.keyPressed(event);
     }
@@ -174,13 +269,11 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
         int sx = slot.x;
         int sy = slot.y;
         if (matches) {
-            // Subtle gold highlight border around matching items
             g.fill(sx, sy, sx + 16, sy + 1, 0xFFFFD54F);
             g.fill(sx, sy + 15, sx + 16, sy + 16, 0xFFFFD54F);
             g.fill(sx, sy, sx + 1, sy + 16, 0xFFFFD54F);
             g.fill(sx + 15, sy, sx + 16, sy + 16, 0xFFFFD54F);
         } else {
-            // Dim non-matching backpack slots
             g.fill(sx, sy, sx + 16, sy + 16, 0x99000000);
         }
     }
@@ -191,8 +284,15 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
 
         drawBevelPanel(g, x, y, w, h);
 
-        int toolbarH = (BTN_H + BTN_GAP) * 8 + 14;
+        int toolbarH = (BTN_H + BTN_GAP) * 9 + 14;
         drawBevelPanel(g, x + w + 1, y + 4, TOOLBAR_W, toolbarH);
+
+        if (this.filterPanelOpen) {
+            int fx = x - FILTER_PANEL_W - 2;
+            int fy = y + 4;
+            drawBevelPanel(g, fx, fy, FILTER_PANEL_W, FILTER_PANEL_H);
+            g.text(this.font, Component.translatable("gui.backpackmod.filter_title"), fx + 7, fy + 7, 0xFF2B2B2B, false);
+        }
 
         for (Slot s : menu.slots) {
             int sx = x + s.x - 1;
@@ -203,6 +303,40 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
             g.fill(sx + 17, sy + 1, sx + 18, sy + 18, 0xFFFFFFFF);
             g.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF8B8B8B);
         }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
+        // Draw ignored item icons ON TOP of filter slot buttons when the filter panel is open
+        if (this.filterPanelOpen) {
+            int fx = this.leftPos - FILTER_PANEL_W - 2;
+            int fy = this.topPos + 4;
+            int gridX = fx + 9;
+            int gridY = fy + 20;
+            for (int idx = 0; idx < BackpackUpgrades.MAX_FILTER_ITEMS; idx++) {
+                int col = idx % 3;
+                int row = idx / 3;
+                int sx = gridX + col * 18;
+                int sy = gridY + row * 18;
+                if (idx < ignoredIds.size()) {
+                    ItemStack st = resolveStack(ignoredIds.get(idx));
+                    if (!st.isEmpty()) {
+                        g.item(st, sx + 1, sy + 1);
+                        // Subtle red corner dot indicating "ignored by magnet"
+                        g.fill(sx + 13, sy + 2, sx + 16, sy + 5, 0xFFE53935);
+                    }
+                }
+            }
+        }
+    }
+
+    private static ItemStack resolveStack(String itemId) {
+        try {
+            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId));
+            if (item != null && item != Items.AIR) return new ItemStack(item);
+        } catch (Exception ignored) {}
+        return ItemStack.EMPTY;
     }
 
     private static void drawBevelPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {

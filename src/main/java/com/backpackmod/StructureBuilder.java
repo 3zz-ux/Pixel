@@ -176,6 +176,12 @@ public final class StructureBuilder {
         return InteractionResult.SUCCESS;
     }
 
+    /** Records an external bulk block operation (such as Pixel Area Flattener) so /pixel undo can revert it cleanly. */
+    public static void recordExternalUndo(ServerPlayer player, String nameKey, ResourceKey<Level> dimension, Map<BlockPos, BlockState> previousStates) {
+        if (player == null || previousStates == null || previousStates.isEmpty()) return;
+        LAST_UNDO.put(player.getUUID(), new UndoEntry(nameKey, dimension, previousStates, List.of(), ItemStack.EMPTY));
+    }
+
     /** Reverts the last structure placed by {@code player} in their current dimension. */
     public static boolean undoLast(ServerPlayer player) {
         UndoEntry entry = LAST_UNDO.get(player.getUUID());

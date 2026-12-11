@@ -49,6 +49,28 @@ public final class HammerOutlineRenderer {
             if (tool.isEmpty()) return;
 
             ClientLevel level = context.level();
+
+            // Live Pixel Area Flattener selection box preview
+            if (tool.getItem() instanceof com.backpackmod.PixelFlattenerItem) {
+                BlockPos pos1 = tool.get(com.backpackmod.ModRegistry.FLATTENER_POS);
+                BlockPos target = blockHit.getBlockPos();
+                if (pos1 != null) {
+                    var box = com.backpackmod.PixelFlattenerItem.computeBox(pos1, target, level.getMaxY() - 1);
+                    int dx = box.maxX() - box.minX() + 1;
+                    int dy = box.maxY() - box.minY() + 1;
+                    int dz = box.maxZ() - box.minZ() + 1;
+                    VoxelShape regionShape = net.minecraft.world.phys.shapes.Shapes.box(0, 0, 0, dx, dy, dz);
+                    BlockPos minCorner = new BlockPos(box.minX(), box.minY(), box.minZ());
+                    outlineState.setData(HAMMER_OUTLINE_KEY, new OutlinePayload(
+                            0xFFFFD54F, List.of(new OutlineBlock(minCorner, regionShape))));
+                } else {
+                    VoxelShape single = net.minecraft.world.phys.shapes.Shapes.block();
+                    outlineState.setData(HAMMER_OUTLINE_KEY, new OutlinePayload(
+                            0xFF55FFFF, List.of(new OutlineBlock(target.immutable(), single))));
+                }
+                return;
+            }
+
             BreakActions.PreviewResult preview = BreakActions.previewTargets(
                     level, player, blockHit.getBlockPos(), blockHit.getDirection(), tool);
             if (preview.mode() == BreakActions.PreviewMode.NONE || preview.targets().isEmpty()) return;

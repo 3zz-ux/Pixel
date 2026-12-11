@@ -73,7 +73,61 @@ public final class BackpackLogic {
         return count;
     }
 
-    /** Magnet upgrade: pulls nearby dropped items into backpacks that have Magnet enabled. */
+    /**
+     * Intercepts direct playerTouch pickups BEFORE vanilla puts items into the main inventory,
+     * routing drops straight into Magnet-enabled backpacks (unless ignored by that backpack's filter).
+     * Returns true if the entire ItemEntity was absorbed.
+     */
+    public static boolean tryInterceptPickup(ServerPlayer p, ItemEntity entity) {
+        if (p.isSpectator() || entity == null || !entity.isAlive() || entity.hasPickUpDelay()) return false;
+        ItemStack stack = entity.getItem();
+        if (stack.isEmpty() || stack.getItem() instanceof BackpackItem) return false;
+
+        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        boolean absorbedAny = false;
+
+        for (ItemStack pack : all(p)) {
+            if (isOpen(p, pack)) continue;
+            BackpackUpgrades up = upgrades(pack);
+            if (!up.magnet() || up.isIgnoredByMagnet(itemId)) continue;
+
+            BackpackItem b = (BackpackItem) pack.getItem();
+            BackpackContainer c = new BackpackContainer(pack, b.tier().slots());
+            int before = stack.getCount();
+            ItemStack rest = c.addItem(stack.copy());
+            int moved = before - rest.getCount();
+            if (moved > 0) {
+                absorbedAny = true;
+                p.take(entity, moved);
+                if (rest.isEmpty()) {
+                    entity.discard();
+                    return true;
+                }
+                entity.setItem(rest);
+                stack = rest;
+            }
+        }
+        return absorbedAny && !entity.isAlive();
+    }
+
+    /** Inserts a freshly mined/flattened ItemStack directly into Magnet-enabled backpacks first. Returns remainder. */
+    public static ItemStack insertIntoMagnetBackpacks(ServerPlayer p, ItemStack incoming) {
+        if (incoming == null || incoming.isEmpty() || incoming.getItem() instanceof BackpackItem) return incoming;
+        String itemId = BuiltInRegistries.ITEM.getKey(incoming.getItem()).toString();
+        ItemStack rem = incoming.copy();
+        for (ItemStack pack : all(p)) {
+            if (isOpen(p, pack)) continue;
+            BackpackUpgrades up = upgrades(pack);
+            if (!up.magnet() || up.isIgnoredByMagnet(itemId)) continue;
+            BackpackItem b = (BackpackItem) pack.getItem();
+            BackpackContainer c = new BackpackContainer(pack, b.tier().slots());
+            rem = c.addItem(rem);
+            if (rem.isEmpty()) return ItemStack.EMPTY;
+        }
+        return rem;
+    }
+
+    /** Magnet upgrade: pulls nearby dropped items into backpacks that have Magnet enabled (honoring Ignore Filter). */
     public static void tickMagnet(ServerPlayer p) {
         if (p.isSpectator()) return;
         List<ItemStack> packs = all(p);
@@ -97,12 +151,18 @@ public final class BackpackLogic {
 
         for (ItemStack pack : active) {
             BackpackItem b = (BackpackItem) pack.getItem();
+            BackpackUpgrades up = upgrades(pack);
             BackpackContainer c = null;
             boolean anyLeft = false;
             for (ItemEntity e : items) {
                 if (!e.isAlive()) continue;
                 ItemStack st = e.getItem();
                 if (st.isEmpty()) continue;
+                String itemId = BuiltInRegistries.ITEM.getKey(st.getItem()).toString();
+                if (up.isIgnoredByMagnet(itemId)) {
+                    anyLeft = true;
+                    continue;
+                }
                 if (c == null) c = new BackpackContainer(pack, b.tier().slots());
                 int before = st.getCount();
                 ItemStack rest = c.addItem(st.copy());
@@ -115,6 +175,28 @@ public final class BackpackLogic {
             }
             if (!anyLeft) break;
         }
+    }
+
+    /** Handles client filter edits for the currently open BackpackMenu. */
+    public static void handleFilterAction(ServerPlayer p, BackpackFilterPayloads.FilterActionPayload payload) {
+        if (!(p.containerMenu instanceof BackpackMenu menu)) return;
+        ItemStack pack = menu.backpack();
+        if (pack.isEmpty()) return;
+
+        BackpackUpgrades cur = upgrades(pack);
+        BackpackUpgrades next = switch (payload.action()) {
+            case BackpackFilterPayloads.ACTION_ADD -> cur.addIgnoredItem(payload.itemId());
+            case BackpackFilterPayloads.ACTION_REMOVE -> cur.removeIgnoredItem(payload.itemId());
+            case BackpackFilterPayloads.ACTION_CLEAR -> cur.clearMagnetFilter();
+            default -> cur;
+        };
+        if (next != cur) {
+            pack.set(ModRegistry.UPGRADES, next);
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
+                    SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.4f, 1.15f);
+        }
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(
+                p, new BackpackFilterPayloads.SyncFilterPayload(next.magnetFilter()));
     }
 
     /** Auto-Feed: eats the best safe food from backpacks with Auto-Feed enabled when hunger drops below 20. */

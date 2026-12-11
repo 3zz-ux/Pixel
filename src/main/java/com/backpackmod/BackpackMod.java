@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -33,17 +34,25 @@ public class BackpackMod implements ModInitializer {
 
         // Networking payloads (C2S & S2C)
         PayloadTypeRegistry.serverboundPlay().register(OpenBackpackPayload.TYPE, OpenBackpackPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(BackpackFilterPayloads.FilterActionPayload.TYPE, BackpackFilterPayloads.FilterActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(BackpackFilterPayloads.SyncFilterPayload.TYPE, BackpackFilterPayloads.SyncFilterPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WaystonePayloads.SyncWaystonesPayload.TYPE, WaystonePayloads.SyncWaystonesPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(WaystonePayloads.WaystoneActionPayload.TYPE, WaystonePayloads.WaystoneActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ShopPayloads.SyncShopPayload.TYPE, ShopPayloads.SyncShopPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ShopPayloads.ShopActionPayload.TYPE, ShopPayloads.ShopActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(TradePayloads.SyncTradePayload.TYPE, TradePayloads.SyncTradePayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(TradePayloads.TradeActionPayload.TYPE, TradePayloads.TradeActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
+        ServerPlayNetworking.registerGlobalReceiver(BackpackFilterPayloads.FilterActionPayload.TYPE,
+                (payload, ctx) -> BackpackLogic.handleFilterAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(WaystonePayloads.WaystoneActionPayload.TYPE,
                 (payload, ctx) -> WaystoneManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.ShopActionPayload.TYPE,
                 (payload, ctx) -> PixelShopManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(TradePayloads.TradeActionPayload.TYPE,
+                (payload, ctx) -> TradeManager.handleAction(ctx.player(), payload));
 
         // World persistence lifecycle for Waystones & Pixel Shop/Market
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -53,6 +62,8 @@ public class BackpackMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             WaystoneManager.save();
             PixelShopManager.save();
+            SitHandler.cleanupAll(server);
+            TradeManager.clearAll();
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -62,18 +73,28 @@ public class BackpackMod implements ModInitializer {
                 PixelShopManager.notifyPendingOnJoin(handler.player));
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            var uuid = handler.player.getUUID();
+            ServerPlayer sp = handler.player;
+            var uuid = sp.getUUID();
             StructureBuilder.clearPlayerState(uuid);
             BackpackLogic.clearPlayerState(uuid);
             HomeTeleport.clearCooldown(uuid);
             WaystoneManager.clearPlayerState(uuid);
             PixelShopManager.clearPlayerState(uuid);
+            PixelFlattenerItem.clearPlayerState(uuid);
+            TradeManager.cancelForPlayer(sp);
+            SitHandler.cleanupPlayer(sp);
         });
 
         PlayerBlockBreakEvents.BEFORE.register(BreakActions::before);
+        AttackBlockCallback.EVENT.register(PixelFlattenerItem::onAttackBlock);
         UseBlockCallback.EVENT.register(CropHarvestHandler::onUseBlock);
+        UseBlockCallback.EVENT.register(SitHandler::onUseBlock);
+
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
-            if (entity != null && entity.entityTags().contains(StoreSpawnerItem.MERCHANT_TAG)) {
+            if (entity == null) return InteractionResult.PASS;
+
+            // Pixel Merchant NPC opens Pixel Shop
+            if (entity.entityTags().contains(StoreSpawnerItem.MERCHANT_TAG)) {
                 if (level.isClientSide()) return InteractionResult.SUCCESS;
                 if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
                     boolean holdingEditor = sp.getItemInHand(hand).is(ModRegistry.PIXEL_SHOP_EDITOR)
@@ -82,18 +103,38 @@ public class BackpackMod implements ModInitializer {
                 }
                 return InteractionResult.SUCCESS;
             }
+
+            // Right-clicking another player with Pixel Trade item sends/accepts a trade request!
+            if (entity instanceof ServerPlayer target && player.getItemInHand(hand).is(ModRegistry.PIXEL_TRADE)) {
+                if (level.isClientSide()) return InteractionResult.SUCCESS;
+                if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
+                    TradeManager.requestTrade(sp, target);
+                }
+                return InteractionResult.SUCCESS;
+            }
+            if (level.isClientSide() && entity instanceof net.minecraft.world.entity.player.Player
+                    && player.getItemInHand(hand).is(ModRegistry.PIXEL_TRADE)) {
+                return InteractionResult.SUCCESS;
+            }
+
             return InteractionResult.PASS;
         });
 
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-            if (entity instanceof ServerPlayer sp) BackpackLogic.dropOnDeath(sp);
+            if (entity instanceof ServerPlayer sp) {
+                TradeManager.cancelForPlayer(sp);
+                SitHandler.cleanupPlayer(sp);
+                BackpackLogic.dropOnDeath(sp);
+            }
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int t = server.getTickCount();
+            TradeManager.tick(server);
+            SitHandler.tick(server);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 BackpackLogic.tickAutoRefill(p);
-                if (t % 2 == 0) BackpackLogic.tickMagnet(p);
+                BackpackLogic.tickMagnet(p); // every tick so drops never slip past magnet!
                 if (t % 4 == 0) BackpackLogic.tickFeed(p);
                 if (t % 10 == 0) BackpackLogic.tickAutoCompact(p);
             }
@@ -113,14 +154,17 @@ public class BackpackMod implements ModInitializer {
             for (var item : ModRegistry.BACKPACKS.values()) out.accept(item);
             for (var item : ModRegistry.HAMMERS) out.accept(item);
             for (var item : ModRegistry.EXCAVATORS) out.accept(item);
+            out.accept(ModRegistry.PIXEL_FLATTENER);
             out.accept(ModRegistry.GOLD_COIN);
             out.accept(ModRegistry.PIXEL_SHOP);
             out.accept(ModRegistry.PIXEL_SHOP_EDITOR);
+            out.accept(ModRegistry.PIXEL_TRADE);
             out.accept(ModRegistry.PIXEL_RETURN_STONE);
             out.accept(ModRegistry.PIXEL_WAYSTONE_ITEM);
             out.accept(ModRegistry.PIXEL_STORAGE);
             out.accept(ModRegistry.PIXEL_PORTAL);
             out.accept(ModRegistry.PIXEL_HOUSE);
+            out.accept(ModRegistry.PIXEL_FARM);
             out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
         });

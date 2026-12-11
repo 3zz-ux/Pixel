@@ -106,6 +106,9 @@ public final class PixelShopManager {
         if (ModRegistry.PIXEL_STORAGE != null) addDefaultOffer(ModRegistry.PIXEL_STORAGE, 1, 16);
         if (ModRegistry.PIXEL_PORTAL != null) addDefaultOffer(ModRegistry.PIXEL_PORTAL, 1, 18);
         if (ModRegistry.PIXEL_TOWER != null) addDefaultOffer(ModRegistry.PIXEL_TOWER, 1, 22);
+        if (ModRegistry.PIXEL_FARM != null) addDefaultOffer(ModRegistry.PIXEL_FARM, 1, 18);
+        if (ModRegistry.PIXEL_TRADE != null) addDefaultOffer(ModRegistry.PIXEL_TRADE, 1, 4);
+        if (ModRegistry.PIXEL_FLATTENER != null) addDefaultOffer(ModRegistry.PIXEL_FLATTENER, 1, 14);
         initializedDefaults = true;
         save();
     }

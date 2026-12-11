@@ -34,6 +34,7 @@ public final class ModConfig {
     public int hoeHarvestRadius = 1;
     public int homeTeleportCooldownSeconds = 10;
     public int maxWaystonesPerPlayer = 32;
+    public int maxFlattenerBlocks = 4096;
 
     public static ModConfig get() {
         return instance;
@@ -99,6 +100,7 @@ public final class ModConfig {
         hoeHarvestRadius = clamp(hoeHarvestRadius, 0, 3);
         homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 300);
         maxWaystonesPerPlayer = clamp(maxWaystonesPerPlayer, 1, 128);
+        maxFlattenerBlocks = clamp(maxFlattenerBlocks, 64, 16384);
     }
 
     public static List<String> keys() {
@@ -116,7 +118,8 @@ public final class ModConfig {
                 "rightClickCropHarvest",
                 "hoeHarvestRadius",
                 "homeTeleportCooldownSeconds",
-                "maxWaystonesPerPlayer"
+                "maxWaystonesPerPlayer",
+                "maxFlattenerBlocks"
         );
     }
 
@@ -136,6 +139,7 @@ public final class ModConfig {
         map.put("hoeHarvestRadius", hoeHarvestRadius);
         map.put("homeTeleportCooldownSeconds", homeTeleportCooldownSeconds);
         map.put("maxWaystonesPerPlayer", maxWaystonesPerPlayer);
+        map.put("maxFlattenerBlocks", maxFlattenerBlocks);
         return map;
     }
 
@@ -160,6 +164,7 @@ public final class ModConfig {
                 case "hoeharvestradius" -> hoeHarvestRadius = Integer.parseInt(v);
                 case "hometeleportcooldownseconds" -> homeTeleportCooldownSeconds = Integer.parseInt(v);
                 case "maxwaystonesperplayer" -> maxWaystonesPerPlayer = Integer.parseInt(v);
+                case "maxflattenerblocks" -> maxFlattenerBlocks = Integer.parseInt(v);
                 default -> { return false; }
             }
             sanitize();
