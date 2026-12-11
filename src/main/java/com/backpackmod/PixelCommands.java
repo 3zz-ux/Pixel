@@ -10,13 +10,35 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Registers /pixel config, /pixel set <key> <value>, /pixel reload, and /pixel undo. */
+/** Registers /pixel shop, /pixel sethome, /pixel home, /pixel undo, /pixel config, /pixel set, and /pixel reload. */
 public final class PixelCommands {
     private static final SuggestionProvider<CommandSourceStack> KEY_SUGGESTIONS =
             (ctx, builder) -> SharedSuggestionProvider.suggest(ModConfig.keys(), builder);
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("pixel")
+                .then(Commands.literal("shop")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            PixelShopMenu.open(player);
+                            return 1;
+                        }))
+                .then(Commands.literal("sethome")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            HomeTeleport.setHome(player);
+                            return 1;
+                        }))
+                .then(Commands.literal("home")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            return HomeTeleport.teleportHome(player) ? 1 : 0;
+                        }))
+                .then(Commands.literal("undo")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            return StructureBuilder.undoLast(player) ? 1 : 0;
+                        }))
                 .then(Commands.literal("config")
                         .executes(ctx -> {
                             CommandSourceStack src = ctx.getSource();
@@ -51,11 +73,6 @@ public final class PixelCommands {
                             ModConfig.reload();
                             ctx.getSource().sendSuccess(() -> Component.translatable("command.backpackmod.reloaded"), true);
                             return 1;
-                        }))
-                .then(Commands.literal("undo")
-                        .executes(ctx -> {
-                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                            return StructureBuilder.undoLast(player) ? 1 : 0;
                         }))
         );
     }

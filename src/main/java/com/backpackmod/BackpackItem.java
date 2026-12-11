@@ -48,6 +48,14 @@ public class BackpackItem extends Item {
                         Component.translatable(up.autoFeed() ? "tooltip.backpackmod.on" : "tooltip.backpackmod.off")
                                 .withStyle(up.autoFeed() ? ChatFormatting.GREEN : ChatFormatting.RED))
                 .withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.refill_status",
+                        Component.translatable(up.autoRefill() ? "tooltip.backpackmod.on" : "tooltip.backpackmod.off")
+                                .withStyle(up.autoRefill() ? ChatFormatting.GREEN : ChatFormatting.RED))
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.compact_status",
+                        Component.translatable(up.autoCompact() ? "tooltip.backpackmod.on" : "tooltip.backpackmod.off")
+                                .withStyle(up.autoCompact() ? ChatFormatting.GREEN : ChatFormatting.RED))
+                .withStyle(ChatFormatting.GRAY));
         if (tier.fireproof) {
             tooltip.accept(Component.translatable("tooltip.backpackmod.fireproof")
                     .withStyle(ChatFormatting.GOLD));

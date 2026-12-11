@@ -31,6 +31,7 @@ public class BackpackClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         MenuScreens.register(ModRegistry.BACKPACK_MENU, BackpackScreen::new);
+        MenuScreens.register(ModRegistry.PIXEL_SHOP_MENU, PixelShopScreen::new);
         ModelLayerRegistry.registerModelLayer(LAYER, BackpackModel::createLayer);
 
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));

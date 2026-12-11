@@ -4,13 +4,17 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -22,10 +26,17 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.gamerules.GameRules;
 
 public final class BackpackLogic {
+    private record HeldSnapshot(int selectedSlot, Item item, int count) {}
+    private static final Map<UUID, HeldSnapshot> LAST_HELD = new ConcurrentHashMap<>();
+
     public static ItemStack equipped(Player p) { return p.getAttachedOrElse(ModRegistry.EQUIPPED, ItemStack.EMPTY); }
 
     public static BackpackUpgrades upgrades(ItemStack pack) {
         return pack.getOrDefault(ModRegistry.UPGRADES, BackpackUpgrades.DEFAULT);
+    }
+
+    public static void clearPlayerState(UUID uuid) {
+        LAST_HELD.remove(uuid);
     }
 
     /** Equipped backpack first, then any backpacks in the inventory. */
@@ -68,7 +79,6 @@ public final class BackpackLogic {
         List<ItemStack> packs = all(p);
         if (packs.isEmpty()) return;
 
-        // Filter to closed backpacks with magnet enabled before scanning world entities
         List<ItemStack> active = null;
         for (ItemStack pack : packs) {
             if (!isOpen(p, pack) && upgrades(pack).magnet()) {
@@ -126,7 +136,7 @@ public final class BackpackLogic {
                 FoodProperties f = s.get(DataComponents.FOOD);
                 if (f == null || s.has(DataComponents.USE_REMAINDER)) continue;
                 Consumable cons = s.get(DataComponents.CONSUMABLE);
-                if (cons != null && !cons.onConsumeEffects().isEmpty()) continue; // skip harmful items
+                if (cons != null && !cons.onConsumeEffects().isEmpty()) continue;
                 if (bestSlot < 0 || f.nutrition() > bestNutrition) {
                     bestSlot = i;
                     bestNutrition = f.nutrition();
@@ -139,6 +149,79 @@ public final class BackpackLogic {
             c.setItem(bestSlot, food.isEmpty() ? ItemStack.EMPTY : food);
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.5f, 1.0f);
             return;
+        }
+    }
+
+    /**
+     * Auto-Refill: when the last item in the player's main hand is placed/consumed (count drops from 1 -> 0
+     * on the same hotbar slot while no container screen is open), pulls a replacement stack from any backpack
+     * with Auto-Refill enabled.
+     */
+    public static void tickAutoRefill(ServerPlayer p) {
+        if (p.isCreative() || p.isSpectator()) {
+            LAST_HELD.remove(p.getUUID());
+            return;
+        }
+        // Pause refill tracking while a container menu (chest, backpack, shop) is open
+        if (p.containerMenu != p.inventoryMenu) {
+            LAST_HELD.remove(p.getUUID());
+            return;
+        }
+
+        int slot = p.getInventory().getSelectedSlot();
+        ItemStack current = p.getMainHandItem();
+        HeldSnapshot prev = LAST_HELD.get(p.getUUID());
+
+        if (prev != null && prev.selectedSlot() == slot && prev.count() == 1 && current.isEmpty()) {
+            // Confirm it wasn't just dropped onto the ground right beside the player
+            boolean recentlyDropped = !p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(2.5),
+                    ie -> ie.isAlive() && ie.hasPickUpDelay() && ie.getItem().is(prev.item())).isEmpty();
+
+            if (!recentlyDropped && pullRefillFromBackpacks(p, prev.item())) {
+                current = p.getMainHandItem();
+            }
+        }
+
+        if (current.isEmpty() || current.getMaxStackSize() <= 1 || current.getItem() instanceof BackpackItem) {
+            LAST_HELD.remove(p.getUUID());
+        } else {
+            LAST_HELD.put(p.getUUID(), new HeldSnapshot(slot, current.getItem(), current.getCount()));
+        }
+    }
+
+    private static boolean pullRefillFromBackpacks(ServerPlayer p, Item target) {
+        for (ItemStack pack : all(p)) {
+            if (isOpen(p, pack) || !upgrades(pack).autoRefill()) continue;
+            ItemContainerContents contents = pack.get(DataComponents.CONTAINER);
+            if (contents == null || !contents.nonEmptyItems().iterator().hasNext()) continue;
+
+            BackpackItem b = (BackpackItem) pack.getItem();
+            BackpackContainer c = new BackpackContainer(pack, b.tier().slots());
+            for (int i = 0; i < c.getContainerSize(); i++) {
+                ItemStack s = c.getItem(i);
+                if (!s.isEmpty() && s.is(target) && s.getComponentsPatch().isEmpty()) {
+                    p.setItemInHand(InteractionHand.MAIN_HAND, s.copy());
+                    c.setItem(i, ItemStack.EMPTY);
+                    p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
+                            SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.35f, 1.35f);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Auto-Compact: converts 9-to-1 reversible resources inside backpacks that have Auto-Compact enabled. */
+    public static void tickAutoCompact(ServerPlayer p) {
+        if (p.isSpectator()) return;
+        for (ItemStack pack : all(p)) {
+            if (isOpen(p, pack) || !upgrades(pack).autoCompact()) continue;
+            ItemContainerContents contents = pack.get(DataComponents.CONTAINER);
+            if (contents == null || !contents.nonEmptyItems().iterator().hasNext()) continue;
+
+            BackpackItem b = (BackpackItem) pack.getItem();
+            BackpackContainer c = new BackpackContainer(pack, b.tier().slots());
+            CompactRecipes.compactContainer(c);
         }
     }
 
@@ -171,9 +254,7 @@ public final class BackpackLogic {
         for (int i = 0; i < size; i++) {
             ItemStack target = i < merged.size() ? merged.get(i) : ItemStack.EMPTY;
             ItemStack current = container.getItem(i);
-            if (!ItemStack.matches(current, target)) {
-                changed = true;
-            }
+            if (!ItemStack.matches(current, target)) changed = true;
             container.setItem(i, target);
         }
         if (changed) container.setChanged();
@@ -194,7 +275,6 @@ public final class BackpackLogic {
 
         Inventory inv = player.getInventory();
         int movedStacks = 0;
-        // Slots 9..35 are the player's main inventory (keeps hotbar 0..8 untouched)
         for (int i = 9; i < 36; i++) {
             ItemStack invStack = inv.getItem(i);
             if (invStack.isEmpty() || invStack.getItem() instanceof BackpackItem) continue;
@@ -237,7 +317,6 @@ public final class BackpackLogic {
 
     private static ItemStack insertIntoContainer(Container container, ItemStack incoming) {
         int size = container.getContainerSize();
-        // Pass 1: merge with existing partial stacks
         for (int i = 0; i < size && !incoming.isEmpty(); i++) {
             ItemStack slot = container.getItem(i);
             if (!slot.isEmpty() && ItemStack.isSameItemSameComponents(slot, incoming) && slot.getCount() < slot.getMaxStackSize()) {
@@ -246,7 +325,6 @@ public final class BackpackLogic {
                 incoming.shrink(move);
             }
         }
-        // Pass 2: place into empty slots
         for (int i = 0; i < size && !incoming.isEmpty(); i++) {
             if (container.getItem(i).isEmpty()) {
                 container.setItem(i, incoming.copy());

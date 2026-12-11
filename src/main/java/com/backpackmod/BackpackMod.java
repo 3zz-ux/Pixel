@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -33,10 +34,16 @@ public class BackpackMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 PixelCommands.register(dispatcher));
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                StructureBuilder.clearPlayerState(handler.player.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            var uuid = handler.player.getUUID();
+            StructureBuilder.clearPlayerState(uuid);
+            BackpackLogic.clearPlayerState(uuid);
+            HomeTeleport.clearCooldown(uuid);
+        });
 
         PlayerBlockBreakEvents.BEFORE.register(BreakActions::before);
+        UseBlockCallback.EVENT.register(CropHarvestHandler::onUseBlock);
+
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof ServerPlayer sp) BackpackLogic.dropOnDeath(sp);
         });
@@ -44,12 +51,13 @@ public class BackpackMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int t = server.getTickCount();
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                BackpackLogic.tickAutoRefill(p);
                 if (t % 2 == 0) BackpackLogic.tickMagnet(p);
                 if (t % 4 == 0) BackpackLogic.tickFeed(p);
+                if (t % 10 == 0) BackpackLogic.tickAutoCompact(p);
             }
         });
 
-        // Configurable XP multiplier: every orb is multiplied at most once.
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             int mult = ModConfig.get().xpMultiplier;
             if (mult > 1 && entity instanceof ExperienceOrb orb && !orb.hasAttached(ModRegistry.XP_MARK)) {
@@ -63,10 +71,14 @@ public class BackpackMod implements ModInitializer {
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(out -> {
             for (var item : ModRegistry.BACKPACKS.values()) out.accept(item);
             for (var item : ModRegistry.HAMMERS) out.accept(item);
+            for (var item : ModRegistry.EXCAVATORS) out.accept(item);
             out.accept(ModRegistry.GOLD_COIN);
+            out.accept(ModRegistry.PIXEL_SHOP);
+            out.accept(ModRegistry.PIXEL_RETURN_STONE);
             out.accept(ModRegistry.PIXEL_STORAGE);
             out.accept(ModRegistry.PIXEL_PORTAL);
             out.accept(ModRegistry.PIXEL_HOUSE);
+            out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
         });
     }

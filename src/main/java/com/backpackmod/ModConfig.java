@@ -30,6 +30,9 @@ public final class ModConfig {
     public boolean hammerAlwaysOutline = true;
     public int structureConfirmSeconds = 4;
     public boolean structureProtectValuableBlocks = true;
+    public boolean rightClickCropHarvest = true;
+    public int hoeHarvestRadius = 1;
+    public int homeTeleportCooldownSeconds = 10;
 
     public static ModConfig get() {
         return instance;
@@ -52,7 +55,6 @@ public final class ModConfig {
                 save();
                 return;
             } catch (IOException ignored) {
-                // Fall back to defaults below
             }
         }
         instance = new ModConfig();
@@ -93,6 +95,8 @@ public final class ModConfig {
         treeCapitatorMaxLogs = clamp(treeCapitatorMaxLogs, 1, 512);
         magnetRadius = clamp(magnetRadius, 1, 16);
         structureConfirmSeconds = clamp(structureConfirmSeconds, 0, 15);
+        hoeHarvestRadius = clamp(hoeHarvestRadius, 0, 3);
+        homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 300);
     }
 
     public static List<String> keys() {
@@ -106,7 +110,10 @@ public final class ModConfig {
                 "magnetRadius",
                 "hammerAlwaysOutline",
                 "structureConfirmSeconds",
-                "structureProtectValuableBlocks"
+                "structureProtectValuableBlocks",
+                "rightClickCropHarvest",
+                "hoeHarvestRadius",
+                "homeTeleportCooldownSeconds"
         );
     }
 
@@ -122,6 +129,9 @@ public final class ModConfig {
         map.put("hammerAlwaysOutline", hammerAlwaysOutline);
         map.put("structureConfirmSeconds", structureConfirmSeconds);
         map.put("structureProtectValuableBlocks", structureProtectValuableBlocks);
+        map.put("rightClickCropHarvest", rightClickCropHarvest);
+        map.put("hoeHarvestRadius", hoeHarvestRadius);
+        map.put("homeTeleportCooldownSeconds", homeTeleportCooldownSeconds);
         return map;
     }
 
@@ -142,6 +152,9 @@ public final class ModConfig {
                 case "hammeralwaysoutline" -> hammerAlwaysOutline = parseBoolStrict(v);
                 case "structureconfirmseconds" -> structureConfirmSeconds = Integer.parseInt(v);
                 case "structureprotectvaluableblocks" -> structureProtectValuableBlocks = parseBoolStrict(v);
+                case "rightclickcropharvest" -> rightClickCropHarvest = parseBoolStrict(v);
+                case "hoeharvestradius" -> hoeHarvestRadius = Integer.parseInt(v);
+                case "hometeleportcooldownseconds" -> homeTeleportCooldownSeconds = Integer.parseInt(v);
                 default -> { return false; }
             }
             sanitize();

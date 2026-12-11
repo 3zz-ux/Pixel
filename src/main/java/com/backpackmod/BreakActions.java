@@ -77,15 +77,22 @@ public final class BreakActions {
             }
         }
 
-        if (tool.getItem() instanceof HammerItem h && h.size() > 1) { // Hammer AOE
-            for (BlockPos p : findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, h.size(), false)) {
+        int aoe = aoeSize(tool);
+        if (aoe > 1) { // Hammer or Excavator AOE
+            for (BlockPos p : findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, aoe, false)) {
                 breakNoDamage(sl, sp, p, tool);
             }
         }
         return true; // origin block breaks normally (Fortune / Silk Touch apply via the tool)
     }
 
-    /** Computes preview targets and mode for Hammers, Vein Miner (Shift + Pickaxe/Hammer), and Tree Capitator (Shift + Axe). */
+    public static int aoeSize(ItemStack tool) {
+        if (tool.getItem() instanceof HammerItem h) return h.size();
+        if (tool.getItem() instanceof ExcavatorItem e) return e.size();
+        return 1;
+    }
+
+    /** Computes preview targets and mode for Hammers, Excavators, Vein Miner (Shift + Pickaxe), and Tree Capitator (Shift + Axe). */
     public static PreviewResult previewTargets(Level level, Player player, BlockPos pos, Direction face, ItemStack tool) {
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || !level.mayInteract(player, pos)) return PreviewResult.EMPTY;
@@ -103,10 +110,11 @@ public final class BreakActions {
             }
         }
 
-        if (tool.getItem() instanceof HammerItem h && h.size() > 1) {
+        int aoe = aoeSize(tool);
+        if (aoe > 1) {
             if (cfg.hammerAlwaysOutline || player.isShiftKeyDown()) {
                 return new PreviewResult(PreviewMode.HAMMER_AOE,
-                        findHammerAreaTargets(level, player, pos, face, tool, h.size(), true));
+                        findHammerAreaTargets(level, player, pos, face, tool, aoe, true));
             }
         }
 

@@ -19,12 +19,16 @@ public class BackpackMenu extends AbstractContainerMenu {
     public static final int BTN_DEPOSIT_MATCHING = 3;
     public static final int BTN_DEPOSIT_ALL = 4;
     public static final int BTN_PULL_ALL = 5;
+    public static final int BTN_TOGGLE_REFILL = 6;
+    public static final int BTN_TOGGLE_COMPACT = 7;
 
     private final BackpackTier tier;
     private final Container container;
     private final ItemStack backpack;
     private final DataSlot magnetData;
     private final DataSlot feedData;
+    private final DataSlot refillData;
+    private final DataSlot compactData;
 
     /** Client-side constructor (tier synced via ExtendedMenuType). */
     public BackpackMenu(int id, Inventory inv, int tierOrdinal) {
@@ -38,21 +42,24 @@ public class BackpackMenu extends AbstractContainerMenu {
         this.container = container;
         this.backpack = backpack;
 
-        // Sync Magnet & Auto-Feed toggle states automatically from server to client
         this.magnetData = addDataSlot(new DataSlot() {
             private int clientValue = 1;
-            @Override public int get() {
-                if (!backpack.isEmpty()) return BackpackLogic.upgrades(backpack).magnet() ? 1 : 0;
-                return clientValue;
-            }
+            @Override public int get() { return !backpack.isEmpty() ? (BackpackLogic.upgrades(backpack).magnet() ? 1 : 0) : clientValue; }
             @Override public void set(int v) { clientValue = v; }
         });
         this.feedData = addDataSlot(new DataSlot() {
             private int clientValue = 1;
-            @Override public int get() {
-                if (!backpack.isEmpty()) return BackpackLogic.upgrades(backpack).autoFeed() ? 1 : 0;
-                return clientValue;
-            }
+            @Override public int get() { return !backpack.isEmpty() ? (BackpackLogic.upgrades(backpack).autoFeed() ? 1 : 0) : clientValue; }
+            @Override public void set(int v) { clientValue = v; }
+        });
+        this.refillData = addDataSlot(new DataSlot() {
+            private int clientValue = 1;
+            @Override public int get() { return !backpack.isEmpty() ? (BackpackLogic.upgrades(backpack).autoRefill() ? 1 : 0) : clientValue; }
+            @Override public void set(int v) { clientValue = v; }
+        });
+        this.compactData = addDataSlot(new DataSlot() {
+            private int clientValue = 0;
+            @Override public int get() { return !backpack.isEmpty() ? (BackpackLogic.upgrades(backpack).autoCompact() ? 1 : 0) : clientValue; }
             @Override public void set(int v) { clientValue = v; }
         });
 
@@ -82,6 +89,8 @@ public class BackpackMenu extends AbstractContainerMenu {
     public ItemStack backpack() { return backpack; }
     public boolean isMagnetEnabled() { return magnetData.get() != 0; }
     public boolean isAutoFeedEnabled() { return feedData.get() != 0; }
+    public boolean isAutoRefillEnabled() { return refillData.get() != 0; }
+    public boolean isAutoCompactEnabled() { return compactData.get() != 0; }
 
     @Override
     public boolean clickMenuButton(Player player, int buttonId) {
@@ -99,6 +108,21 @@ public class BackpackMenu extends AbstractContainerMenu {
                 backpack.set(ModRegistry.UPGRADES, next);
                 broadcastChanges();
                 playClickSound(player, next.autoFeed() ? 1.15f : 0.85f);
+                return true;
+            }
+            case BTN_TOGGLE_REFILL -> {
+                BackpackUpgrades next = BackpackLogic.upgrades(backpack).toggleAutoRefill();
+                backpack.set(ModRegistry.UPGRADES, next);
+                broadcastChanges();
+                playClickSound(player, next.autoRefill() ? 1.15f : 0.85f);
+                return true;
+            }
+            case BTN_TOGGLE_COMPACT -> {
+                BackpackUpgrades next = BackpackLogic.upgrades(backpack).toggleAutoCompact();
+                backpack.set(ModRegistry.UPGRADES, next);
+                if (next.autoCompact()) CompactRecipes.compactContainer(container);
+                broadcastChanges();
+                playClickSound(player, next.autoCompact() ? 1.2f : 0.85f);
                 return true;
             }
             case BTN_SORT -> {
@@ -140,7 +164,7 @@ public class BackpackMenu extends AbstractContainerMenu {
 
     @Override
     public void clicked(int slotId, int button, ContainerInput type, Player player) {
-        if (!backpack.isEmpty()) { // Hardened anti-dupe: never move, swap, offhand-swap, or throw the open backpack
+        if (!backpack.isEmpty()) {
             if (slotId >= 0 && slotId < slots.size() && slots.get(slotId).getItem() == backpack) return;
             if (type == ContainerInput.SWAP) {
                 if (button >= 0 && button < 9 && player.getInventory().getItem(button) == backpack) return;

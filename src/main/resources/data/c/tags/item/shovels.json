@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "backpackmod:wooden_excavator",
+    "backpackmod:stone_excavator",
+    "backpackmod:iron_excavator",
+    "backpackmod:golden_excavator",
+    "backpackmod:diamond_excavator",
+    "backpackmod:netherite_excavator"
+  ]
+}
