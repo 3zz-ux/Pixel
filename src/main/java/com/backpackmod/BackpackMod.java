@@ -1,13 +1,16 @@
 package com.backpackmod;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -20,11 +23,18 @@ public class BackpackMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        ModConfig.load(FabricLoader.getInstance().getConfigDir());
         ModRegistry.init();
 
         PayloadTypeRegistry.serverboundPlay().register(OpenBackpackPayload.TYPE, OpenBackpackPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                PixelCommands.register(dispatcher));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                StructureBuilder.clearPlayerState(handler.player.getUUID()));
 
         PlayerBlockBreakEvents.BEFORE.register(BreakActions::before);
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -39,11 +49,14 @@ public class BackpackMod implements ModInitializer {
             }
         });
 
-        // 6x XP: every orb is multiplied exactly once (tagged so reloads/merges don't re-multiply).
+        // Configurable XP multiplier: every orb is multiplied at most once.
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (entity instanceof ExperienceOrb orb && !orb.hasAttached(ModRegistry.XP_MARK)) {
+            int mult = ModConfig.get().xpMultiplier;
+            if (mult > 1 && entity instanceof ExperienceOrb orb && !orb.hasAttached(ModRegistry.XP_MARK)) {
                 orb.setAttached(ModRegistry.XP_MARK, true);
-                ((com.backpackmod.mixin.ExperienceOrbAccessor) orb).backpackmod$setValue(orb.getValue() * 6);
+                long scaled = (long) orb.getValue() * mult;
+                int clamped = (int) Math.min(Integer.MAX_VALUE / 2, scaled);
+                ((com.backpackmod.mixin.ExperienceOrbAccessor) orb).backpackmod$setValue(clamped);
             }
         });
 
@@ -54,6 +67,7 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_STORAGE);
             out.accept(ModRegistry.PIXEL_PORTAL);
             out.accept(ModRegistry.PIXEL_HOUSE);
+            out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
         });
     }
 }

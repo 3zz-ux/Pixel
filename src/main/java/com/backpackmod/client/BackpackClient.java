@@ -46,11 +46,8 @@ public class BackpackClient implements ClientModInitializer {
             while (nightVisionKey.consumeClick()) {
                 if (mc.player != null) {
                     nightVisionActive = !nightVisionActive;
-                    if (nightVisionActive) {
-                        mc.player.sendSystemMessage(Component.literal("§6§l[Pixel] §aNight Vision: ON"));
-                    } else {
-                        mc.player.sendSystemMessage(Component.literal("§6§l[Pixel] §cNight Vision: OFF"));
-                    }
+                    mc.player.sendOverlayMessage(Component.translatable(
+                            nightVisionActive ? "message.backpackmod.night_vision_on" : "message.backpackmod.night_vision_off"));
                 }
             }
         });

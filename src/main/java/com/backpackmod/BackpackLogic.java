@@ -1,20 +1,32 @@
 package com.backpackmod;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.gamerules.GameRules;
 
 public final class BackpackLogic {
     public static ItemStack equipped(Player p) { return p.getAttachedOrElse(ModRegistry.EQUIPPED, ItemStack.EMPTY); }
+
+    public static BackpackUpgrades upgrades(ItemStack pack) {
+        return pack.getOrDefault(ModRegistry.UPGRADES, BackpackUpgrades.DEFAULT);
+    }
 
     /** Equipped backpack first, then any backpacks in the inventory. */
     public static List<ItemStack> all(Player p) {
@@ -42,43 +54,83 @@ public final class BackpackLogic {
         if (!l.isEmpty()) BackpackItem.open(sp, l.get(0));
     }
 
-    /** Magnet upgrade: every 2 ticks, pull items within 6 blocks straight into the backpack. */
+    public static int countFilledSlots(ItemStack pack) {
+        ItemContainerContents contents = pack.get(DataComponents.CONTAINER);
+        if (contents == null) return 0;
+        int count = 0;
+        for (var ignored : contents.nonEmptyItems()) count++;
+        return count;
+    }
+
+    /** Magnet upgrade: pulls nearby dropped items into backpacks that have Magnet enabled. */
     public static void tickMagnet(ServerPlayer p) {
-        for (ItemStack pack : all(p)) {
+        if (p.isSpectator()) return;
+        List<ItemStack> packs = all(p);
+        if (packs.isEmpty()) return;
+
+        // Filter to closed backpacks with magnet enabled before scanning world entities
+        List<ItemStack> active = null;
+        for (ItemStack pack : packs) {
+            if (!isOpen(p, pack) && upgrades(pack).magnet()) {
+                if (active == null) active = new ArrayList<>();
+                active.add(pack);
+            }
+        }
+        if (active == null) return;
+
+        int radius = ModConfig.get().magnetRadius;
+        double maxDistSq = (double) radius * radius;
+        List<ItemEntity> items = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(radius),
+                ie -> ie.isAlive() && !ie.hasPickUpDelay() && ie.distanceToSqr(p) <= maxDistSq
+                        && !(ie.getItem().getItem() instanceof BackpackItem));
+        if (items.isEmpty()) return;
+
+        for (ItemStack pack : active) {
             BackpackItem b = (BackpackItem) pack.getItem();
-            if (isOpen(p, pack)) continue;
             BackpackContainer c = null;
-            for (ItemEntity e : p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(6),
-                    ie -> ie.isAlive() && !ie.hasPickUpDelay() && ie.distanceToSqr(p) <= 36
-                            && !(ie.getItem().getItem() instanceof BackpackItem))) {
-                if (c == null) c = new BackpackContainer(pack, b.tier().slots());
+            boolean anyLeft = false;
+            for (ItemEntity e : items) {
+                if (!e.isAlive()) continue;
                 ItemStack st = e.getItem();
+                if (st.isEmpty()) continue;
+                if (c == null) c = new BackpackContainer(pack, b.tier().slots());
                 int before = st.getCount();
                 ItemStack rest = c.addItem(st.copy());
                 int moved = before - rest.getCount();
-                if (moved <= 0) continue;
-                p.take(e, moved);
-                if (rest.isEmpty()) e.discard(); else e.setItem(rest);
+                if (moved > 0) {
+                    p.take(e, moved);
+                    if (rest.isEmpty()) e.discard(); else e.setItem(rest);
+                }
+                if (e.isAlive()) anyLeft = true;
             }
+            if (!anyLeft) break;
         }
     }
 
-    /** Auto-Feed: eats as soon as hunger drops below 20 so the player is always full! */
+    /** Auto-Feed: eats the best safe food from backpacks with Auto-Feed enabled when hunger drops below 20. */
     public static void tickFeed(ServerPlayer p) {
-        int level = p.getFoodData().getFoodLevel();
-        if (level >= 20) return;
+        if (p.isCreative() || p.isSpectator()) return;
+        if (p.getFoodData().getFoodLevel() >= 20) return;
+
         for (ItemStack pack : all(p)) {
+            if (isOpen(p, pack) || !upgrades(pack).autoFeed()) continue;
+            ItemContainerContents contents = pack.get(DataComponents.CONTAINER);
+            if (contents == null || !contents.nonEmptyItems().iterator().hasNext()) continue;
+
             BackpackItem b = (BackpackItem) pack.getItem();
-            if (isOpen(p, pack)) continue;
             BackpackContainer c = new BackpackContainer(pack, b.tier().slots());
             int bestSlot = -1, bestNutrition = 0;
             for (int i = 0; i < c.getContainerSize(); i++) {
                 ItemStack s = c.getItem(i);
+                if (s.isEmpty()) continue;
                 FoodProperties f = s.get(DataComponents.FOOD);
                 if (f == null || s.has(DataComponents.USE_REMAINDER)) continue;
                 Consumable cons = s.get(DataComponents.CONSUMABLE);
                 if (cons != null && !cons.onConsumeEffects().isEmpty()) continue; // skip harmful items
-                if (bestSlot < 0 || f.nutrition() > bestNutrition) { bestSlot = i; bestNutrition = f.nutrition(); }
+                if (bestSlot < 0 || f.nutrition() > bestNutrition) {
+                    bestSlot = i;
+                    bestNutrition = f.nutrition();
+                }
             }
             if (bestSlot < 0) continue;
             ItemStack food = c.getItem(bestSlot);
@@ -90,13 +142,128 @@ public final class BackpackLogic {
         }
     }
 
+    /** Merges stackable items and sorts the backpack cleanly by item registry ID, name, and stack count. */
+    public static boolean sortContainer(Container container) {
+        int size = container.getContainerSize();
+        List<ItemStack> merged = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = container.getItem(i);
+            if (stack.isEmpty()) continue;
+            ItemStack incoming = stack.copy();
+            for (ItemStack existing : merged) {
+                if (ItemStack.isSameItemSameComponents(existing, incoming) && existing.getCount() < existing.getMaxStackSize()) {
+                    int space = existing.getMaxStackSize() - existing.getCount();
+                    int move = Math.min(space, incoming.getCount());
+                    existing.grow(move);
+                    incoming.shrink(move);
+                    if (incoming.isEmpty()) break;
+                }
+            }
+            if (!incoming.isEmpty()) merged.add(incoming);
+        }
+
+        merged.sort(Comparator
+                .comparing((ItemStack s) -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString())
+                .thenComparing(s -> s.getHoverName().getString())
+                .thenComparing(Comparator.comparingInt(ItemStack::getCount).reversed()));
+
+        boolean changed = false;
+        for (int i = 0; i < size; i++) {
+            ItemStack target = i < merged.size() ? merged.get(i) : ItemStack.EMPTY;
+            ItemStack current = container.getItem(i);
+            if (!ItemStack.matches(current, target)) {
+                changed = true;
+            }
+            container.setItem(i, target);
+        }
+        if (changed) container.setChanged();
+        return changed;
+    }
+
+    /** Moves items from main inventory (slots 9..35, preserving hotbar) into the backpack. */
+    public static int depositFromInventory(Player player, Container container, boolean matchingOnly) {
+        Set<Item> allowed = null;
+        if (matchingOnly) {
+            allowed = new HashSet<>();
+            for (int i = 0; i < container.getContainerSize(); i++) {
+                ItemStack s = container.getItem(i);
+                if (!s.isEmpty()) allowed.add(s.getItem());
+            }
+            if (allowed.isEmpty()) return 0;
+        }
+
+        Inventory inv = player.getInventory();
+        int movedStacks = 0;
+        // Slots 9..35 are the player's main inventory (keeps hotbar 0..8 untouched)
+        for (int i = 9; i < 36; i++) {
+            ItemStack invStack = inv.getItem(i);
+            if (invStack.isEmpty() || invStack.getItem() instanceof BackpackItem) continue;
+            if (allowed != null && !allowed.contains(invStack.getItem())) continue;
+
+            ItemStack remainder = insertIntoContainer(container, invStack.copy());
+            if (remainder.getCount() != invStack.getCount()) {
+                inv.setItem(i, remainder);
+                movedStacks++;
+            }
+        }
+        if (movedStacks > 0) {
+            container.setChanged();
+            inv.setChanged();
+        }
+        return movedStacks;
+    }
+
+    /** Moves items from the backpack into the player's inventory. */
+    public static int pullToInventory(Player player, Container container) {
+        Inventory inv = player.getInventory();
+        int movedStacks = 0;
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            ItemStack packStack = container.getItem(i);
+            if (packStack.isEmpty()) continue;
+            ItemStack copy = packStack.copy();
+            int before = copy.getCount();
+            inv.add(copy);
+            if (copy.getCount() != before) {
+                container.setItem(i, copy.isEmpty() ? ItemStack.EMPTY : copy);
+                movedStacks++;
+            }
+        }
+        if (movedStacks > 0) {
+            container.setChanged();
+            inv.setChanged();
+        }
+        return movedStacks;
+    }
+
+    private static ItemStack insertIntoContainer(Container container, ItemStack incoming) {
+        int size = container.getContainerSize();
+        // Pass 1: merge with existing partial stacks
+        for (int i = 0; i < size && !incoming.isEmpty(); i++) {
+            ItemStack slot = container.getItem(i);
+            if (!slot.isEmpty() && ItemStack.isSameItemSameComponents(slot, incoming) && slot.getCount() < slot.getMaxStackSize()) {
+                int move = Math.min(slot.getMaxStackSize() - slot.getCount(), incoming.getCount());
+                slot.grow(move);
+                incoming.shrink(move);
+            }
+        }
+        // Pass 2: place into empty slots
+        for (int i = 0; i < size && !incoming.isEmpty(); i++) {
+            if (container.getItem(i).isEmpty()) {
+                container.setItem(i, incoming.copy());
+                incoming.setCount(0);
+            }
+        }
+        return incoming;
+    }
+
     /** Drop the equipped backpack on death unless keepInventory is on. */
     public static void dropOnDeath(ServerPlayer p) {
-        if (p.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return; // verify: gamerule API changed in 1.21.11+
+        if (p.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return;
         ItemStack s = equipped(p);
         if (s.isEmpty()) return;
         p.drop(s.copy(), true, false);
         p.setAttached(ModRegistry.EQUIPPED, ItemStack.EMPTY);
     }
+
     private BackpackLogic() {}
 }

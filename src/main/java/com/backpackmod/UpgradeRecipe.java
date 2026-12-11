@@ -30,11 +30,11 @@ public class UpgradeRecipe extends CustomRecipe {
         }
         if (pack.isEmpty() || others.isEmpty()) return null;
         BackpackItem b = (BackpackItem) pack.getItem();
-        BackpackUpgrades up = pack.getOrDefault(ModRegistry.UPGRADES, BackpackUpgrades.NONE);
+        BackpackUpgrades up = pack.getOrDefault(ModRegistry.UPGRADES, BackpackUpgrades.DEFAULT);
         if (others.size() == 1) {
             Item o = others.get(0).getItem();
-            if (o == Items.ENDER_EYE && !up.magnet()) { ItemStack r = pack.copy(); r.set(ModRegistry.UPGRADES, up.withMagnet()); return r; }
-            if (o == Items.GOLDEN_CARROT && !up.autoFeed()) { ItemStack r = pack.copy(); r.set(ModRegistry.UPGRADES, up.withAutoFeed()); return r; }
+            if (o == Items.ENDER_EYE && !up.magnet()) { ItemStack r = pack.copy(); r.set(ModRegistry.UPGRADES, up.withMagnet(true)); return r; }
+            if (o == Items.GOLDEN_CARROT && !up.autoFeed()) { ItemStack r = pack.copy(); r.set(ModRegistry.UPGRADES, up.withAutoFeed(true)); return r; }
             return null;
         }
         BackpackTier next = b.tier().next();

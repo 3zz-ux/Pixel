@@ -1,7 +1,6 @@
 package com.backpackmod.client;
 
 import com.backpackmod.BreakActions;
-import com.backpackmod.HammerItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,14 +23,18 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Renders a white outline around every block that will be broken when sneaking (holding Shift) with a hammer.
+ * Renders color-coded block outlines for Hammer AOE (white), Vein Miner (aqua), and Tree Capitator (green).
  */
 public final class HammerOutlineRenderer {
     private record OutlineBlock(BlockPos pos, VoxelShape shape) {}
+    private record OutlinePayload(int colorArgb, List<OutlineBlock> blocks) {}
 
-    private static final RenderStateDataKey<List<OutlineBlock>> HAMMER_OUTLINE_KEY =
+    private static final RenderStateDataKey<OutlinePayload> HAMMER_OUTLINE_KEY =
             RenderStateDataKey.create(() -> "backpackmod:hammer_outline");
-    private static final int WHITE_ARGB = 0xFFFFFFFF;
+
+    private static final int COLOR_HAMMER_ARGB = 0xFFFFFFFF;
+    private static final int COLOR_VEIN_ARGB = 0xFF55FFFF;
+    private static final int COLOR_TREE_ARGB = 0xFF55FF55;
 
     public static void register() {
         LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((context, hitResult) -> {
@@ -40,33 +43,38 @@ public final class HammerOutlineRenderer {
             if (!(hitResult instanceof BlockHitResult blockHit) || blockHit.getType() != HitResult.Type.BLOCK) return;
 
             LocalPlayer player = Minecraft.getInstance().player;
-            if (player == null || !player.isShiftKeyDown()) return;
+            if (player == null) return;
 
             ItemStack tool = player.getMainHandItem();
-            if (!(tool.getItem() instanceof HammerItem hammer) || hammer.size() <= 1) return;
+            if (tool.isEmpty()) return;
 
             ClientLevel level = context.level();
-            List<BlockPos> targets = BreakActions.previewHammerTargets(
+            BreakActions.PreviewResult preview = BreakActions.previewTargets(
                     level, player, blockHit.getBlockPos(), blockHit.getDirection(), tool);
-            if (targets.isEmpty()) return;
+            if (preview.mode() == BreakActions.PreviewMode.NONE || preview.targets().isEmpty()) return;
 
             CollisionContext collisionContext = CollisionContext.of(context.camera().entity());
-            List<OutlineBlock> entries = new ArrayList<>(targets.size());
-            for (BlockPos targetPos : targets) {
+            List<OutlineBlock> entries = new ArrayList<>(preview.targets().size());
+            for (BlockPos targetPos : preview.targets()) {
                 VoxelShape shape = level.getBlockState(targetPos).getShape(level, targetPos, collisionContext);
                 if (!shape.isEmpty()) {
                     entries.add(new OutlineBlock(targetPos.immutable(), shape));
                 }
             }
             if (!entries.isEmpty()) {
-                outlineState.setData(HAMMER_OUTLINE_KEY, List.copyOf(entries));
+                int color = switch (preview.mode()) {
+                    case VEIN_MINER -> COLOR_VEIN_ARGB;
+                    case TREE_CAPITATOR -> COLOR_TREE_ARGB;
+                    default -> COLOR_HAMMER_ARGB;
+                };
+                outlineState.setData(HAMMER_OUTLINE_KEY, new OutlinePayload(color, List.copyOf(entries)));
             }
         });
 
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outlineRenderState) -> {
             if (outlineRenderState == null) return true;
-            List<OutlineBlock> blocks = outlineRenderState.getData(HAMMER_OUTLINE_KEY);
-            if (blocks == null || blocks.isEmpty()) return true;
+            OutlinePayload payload = outlineRenderState.getData(HAMMER_OUTLINE_KEY);
+            if (payload == null || payload.blocks().isEmpty()) return true;
 
             PoseStack poseStack = context.poseStack();
             SubmitNodeCollector collector = context.submitNodeCollector();
@@ -76,14 +84,14 @@ public final class HammerOutlineRenderer {
             RenderType renderType = RenderTypes.lines();
             boolean isTranslucent = outlineRenderState.isTranslucent();
 
-            for (OutlineBlock block : blocks) {
+            for (OutlineBlock block : payload.blocks()) {
                 poseStack.pushPose();
                 poseStack.translate(
                         block.pos().getX() - camPos.x,
                         block.pos().getY() - camPos.y,
                         block.pos().getZ() - camPos.z
                 );
-                collector.submitShapeOutline(poseStack, block.shape(), renderType, WHITE_ARGB, lineWidth, isTranslucent);
+                collector.submitShapeOutline(poseStack, block.shape(), renderType, payload.colorArgb(), lineWidth, isTranslucent);
                 poseStack.popPose();
             }
             return false;

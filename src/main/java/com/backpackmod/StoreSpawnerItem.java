@@ -1,53 +1,61 @@
 package com.backpackmod;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Creative-only instant builder for the Grand Pixel Store at spawn.
- * Places a modern quartz & glass mega-store with interior market stalls
- * and a glowing rooftop sign.
+ * Uses StructureBuilder for 4-way rotation, double-click confirmation, protected-block safety, and /pixel undo.
  */
 public class StoreSpawnerItem extends Item {
+    private static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-9, 9, -1, 12, -9, 9);
+
     public StoreSpawnerItem(Properties properties) {
         super(properties.stacksTo(1).rarity(Rarity.EPIC));
     }
 
     @Override
-    public InteractionResult useOn(UseOnContext ctx) {
-        Level level = ctx.getLevel();
-        Player player = ctx.getPlayer();
-        if (level.isClientSide()) return InteractionResult.SUCCESS;
-
-        if (player != null && !player.isCreative()) {
-            player.sendSystemMessage(Component.literal("§c[Pixel Store] This spawner can only be used by server admins in Creative mode!"));
-            return InteractionResult.FAIL;
-        }
-
-        BlockPos center = ctx.getClickedPos().above();
-        buildStore(level, center);
-
-        level.playSound(null, center, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 1.0f);
-        if (player != null) {
-            player.sendSystemMessage(Component.literal("§6§l[Pixel Store] §aThe Grand Pixel Store has been constructed successfully!"));
-        }
-        return InteractionResult.SUCCESS;
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.translatable("tooltip.backpackmod.structure_size", 19, 14, 19)
+                .withStyle(ChatFormatting.AQUA));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.creative_only")
+                .withStyle(ChatFormatting.RED));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.structure_rotate")
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.structure_confirm_hint")
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 
-    private void buildStore(Level level, BlockPos origin) {
-        int radius = 9; // 19x19 footprint
+    @Override
+    public InteractionResult useOn(UseOnContext ctx) {
+        return StructureBuilder.placeStructure(
+                ctx,
+                "pixel_store_spawner",
+                "item.backpackmod.pixel_store_spawner",
+                "message.backpackmod.pixel_store_built",
+                BOUNDS,
+                true,
+                false,
+                new SoundEvent[] { SoundEvents.UI_TOAST_CHALLENGE_COMPLETE },
+                this::buildStore
+        );
+    }
+
+    private void buildStore(StructureBuilder.Placer p) {
+        int radius = 9;
         int height = 7;
 
         BlockState quartz = Blocks.SMOOTH_QUARTZ.defaultBlockState();
@@ -59,103 +67,74 @@ public class StoreSpawnerItem extends Item {
         BlockState chest = Blocks.CHEST.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
 
-        // 1. Clear interior area and lay checkered marble floor
+        // 1. Checkered marble floor & clear interior
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                BlockPos floorPos = origin.offset(dx, -1, dz);
-                // Checkered floor pattern
                 boolean check = ((dx + dz) % 2 == 0);
-                level.setBlockAndUpdate(floorPos, check ? quartz : blackstone);
-
-                // Clear interior space
+                p.set(dx, -1, dz, check ? quartz : blackstone);
                 for (int dy = 0; dy <= height; dy++) {
-                    level.setBlockAndUpdate(origin.offset(dx, dy, dz), air);
+                    p.set(dx, dy, dz, air);
                 }
             }
         }
 
-        // 2. Build Walls and Panoramic Windows
+        // 2. Walls and panoramic windows
         for (int dy = 0; dy < height; dy++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
                     boolean isBorder = (Math.abs(dx) == radius || Math.abs(dz) == radius);
                     if (!isBorder) continue;
 
-                    BlockPos p = origin.offset(dx, dy, dz);
-
-                    // Corner pillars: Gold and Quartz
                     boolean isCorner = (Math.abs(dx) >= radius - 1 && Math.abs(dz) >= radius - 1);
                     if (isCorner) {
-                        level.setBlockAndUpdate(p, (dy == 0 || dy == height - 1) ? gold : quartz);
+                        p.set(dx, dy, dz, (dy == 0 || dy == height - 1) ? gold : quartz);
                         continue;
                     }
 
                     // Front entrance door (dz == -radius, dx between -2 and 2)
                     if (dz == -radius && Math.abs(dx) <= 2) {
-                        if (dy < 4) {
-                            level.setBlockAndUpdate(p, air); // Entrance doorway
-                        } else {
-                            level.setBlockAndUpdate(p, (dy == 4) ? lantern : quartz);
-                        }
+                        if (dy < 4) p.set(dx, dy, dz, air);
+                        else p.set(dx, dy, dz, (dy == 4) ? lantern : quartz);
                         continue;
                     }
 
-                    // Windows vs solid columns
                     if (dy >= 1 && dy <= height - 2 && Math.abs(dx) % 3 != 0 && Math.abs(dz) % 3 != 0) {
-                        level.setBlockAndUpdate(p, glass);
+                        p.set(dx, dy, dz, glass);
                     } else if (dy == 0 || dy == height - 1) {
-                        level.setBlockAndUpdate(p, quartz);
+                        p.set(dx, dy, dz, quartz);
                     } else {
-                        level.setBlockAndUpdate(p, (dy % 2 == 0) ? lantern : quartz);
+                        p.set(dx, dy, dz, (dy % 2 == 0) ? lantern : quartz);
                     }
                 }
             }
         }
 
-        // 3. Ceiling with Neon Sea Lantern Grids
+        // 3. Ceiling with sea lantern grid
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
-                BlockPos roofPos = origin.offset(dx, height, dz);
-                if (Math.abs(dx) % 4 == 0 && Math.abs(dz) % 4 == 0) {
-                    level.setBlockAndUpdate(roofPos, lantern);
-                } else {
-                    level.setBlockAndUpdate(roofPos, quartz);
-                }
+                boolean isLight = (Math.abs(dx) % 4 == 0 && Math.abs(dz) % 4 == 0);
+                p.set(dx, height, dz, isLight ? lantern : quartz);
             }
         }
 
-        // 4. Interior Market Stalls with Spruce Counters & Chests
-        int[][] stallOffsets = {
-            {-4, -4}, {4, -4},
-            {-4, 4},  {4, 4}
-        };
-
+        // 4. Interior market stalls
+        int[][] stallOffsets = { { -4, -4 }, { 4, -4 }, { -4, 4 }, { 4, 4 } };
         for (int[] offset : stallOffsets) {
             int sx = offset[0];
             int sz = offset[1];
-            BlockPos stallCenter = origin.offset(sx, 0, sz);
-
-            // Counter tables
             for (int cdx = -1; cdx <= 1; cdx++) {
                 for (int cdz = -1; cdz <= 1; cdz++) {
-                    if (cdx == 0 && cdz == 0) {
-                        level.setBlockAndUpdate(stallCenter.offset(cdx, 0, cdz), chest);
-                    } else {
-                        level.setBlockAndUpdate(stallCenter.offset(cdx, 0, cdz), sprucePlanks);
-                    }
+                    p.set(sx + cdx, 0, sz + cdz, (cdx == 0 && cdz == 0) ? chest : sprucePlanks);
                 }
             }
-            // Hanging lantern above stall
-            level.setBlockAndUpdate(stallCenter.offset(0, height - 1, 0), lantern);
+            p.set(sx, height - 1, sz, lantern);
         }
 
-        // 5. Grand Glowing Rooftop Sign: "PIXEL STORE" in Gold and Lanterns
-        // Built on top of the front roof (dz = -radius + 1, dy = height + 1 to height + 4)
-        buildRoofSign(level, origin.offset(0, height + 1, -radius + 1));
+        // 5. Glowing rooftop sign
+        buildRoofSign(p, height + 1, -radius + 1);
     }
 
-    private void buildRoofSign(Level level, BlockPos signOrigin) {
-        // Pixel Store billboard backdrop
+    private void buildRoofSign(StructureBuilder.Placer p, int baseY, int baseZ) {
         BlockState backBlock = Blocks.POLISHED_BLACKSTONE.defaultBlockState();
         BlockState goldBlock = Blocks.GOLD_BLOCK.defaultBlockState();
         BlockState lantern = Blocks.SEA_LANTERN.defaultBlockState();
@@ -165,22 +144,18 @@ public class StoreSpawnerItem extends Item {
 
         for (int dx = -signWidth / 2; dx <= signWidth / 2; dx++) {
             for (int dy = 0; dy < signHeight; dy++) {
-                level.setBlockAndUpdate(signOrigin.offset(dx, dy, 0), backBlock);
+                p.set(dx, baseY + dy, baseZ, backBlock);
             }
         }
-
-        // Accent glowing neon borders around the billboard
         for (int dx = -signWidth / 2; dx <= signWidth / 2; dx++) {
-            level.setBlockAndUpdate(signOrigin.offset(dx, signHeight, 0), lantern);
-            level.setBlockAndUpdate(signOrigin.offset(dx, -1, 0), goldBlock);
+            p.set(dx, baseY + signHeight, baseZ, lantern);
+            p.set(dx, baseY - 1, baseZ, goldBlock);
         }
         for (int dy = 0; dy < signHeight; dy++) {
-            level.setBlockAndUpdate(signOrigin.offset(-signWidth / 2, dy, 0), goldBlock);
-            level.setBlockAndUpdate(signOrigin.offset(signWidth / 2, dy, 0), goldBlock);
+            p.set(-signWidth / 2, baseY + dy, baseZ, goldBlock);
+            p.set(signWidth / 2, baseY + dy, baseZ, goldBlock);
         }
-
-        // Center glowing golden beacon crest
-        level.setBlockAndUpdate(signOrigin.offset(0, 1, 1), goldBlock);
-        level.setBlockAndUpdate(signOrigin.offset(0, 2, 1), lantern);
+        p.set(0, baseY + 1, baseZ + 1, goldBlock);
+        p.set(0, baseY + 2, baseZ + 1, lantern);
     }
 }
