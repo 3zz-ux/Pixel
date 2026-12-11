@@ -3,6 +3,8 @@ package com.backpackmod.client;
 import com.backpackmod.BackpackMod;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
+import com.backpackmod.ShopPayloads;
+import com.backpackmod.WaystonePayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -31,8 +33,28 @@ public class BackpackClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         MenuScreens.register(ModRegistry.BACKPACK_MENU, BackpackScreen::new);
-        MenuScreens.register(ModRegistry.PIXEL_SHOP_MENU, PixelShopScreen::new);
         ModelLayerRegistry.registerModelLayer(LAYER, BackpackModel::createLayer);
+
+        // S2C receivers for Waystones GUI and 3-tab Pixel Shop GUI
+        ClientPlayNetworking.registerGlobalReceiver(WaystonePayloads.SyncWaystonesPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof WaystoneScreen ws) {
+                        ws.updateData(payload.entries(), payload.canAdmin(), payload.playerUuid());
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new WaystoneScreen(payload.entries(), payload.canAdmin(), payload.playerUuid()));
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(ShopPayloads.SyncShopPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelShopScreen shop) {
+                        shop.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelShopScreen(payload));
+                    }
+                }));
 
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
 

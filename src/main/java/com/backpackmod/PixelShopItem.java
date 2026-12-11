@@ -14,7 +14,9 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
-/** Portable Pixel Shop catalogue: right-click to open the Buy & Sell Pixel Shop GUI. */
+/**
+ * Portable Pixel Shop & Player Market catalog. Right-click anywhere to open the 3-tab Pixel Shop GUI.
+ */
 public class PixelShopItem extends Item {
     public PixelShopItem(Properties properties) {
         super(properties.stacksTo(1).rarity(Rarity.RARE));
@@ -23,16 +25,17 @@ public class PixelShopItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
                                 Consumer<Component> tooltip, TooltipFlag flag) {
-        tooltip.accept(Component.translatable("tooltip.backpackmod.shop_desc")
+        tooltip.accept(Component.translatable("tooltip.backpackmod.pixel_shop_hint")
                 .withStyle(ChatFormatting.GOLD));
-        tooltip.accept(Component.translatable("tooltip.backpackmod.shop_hint")
-                .withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.pixel_shop_cmd")
+                .withStyle(ChatFormatting.GRAY));
     }
 
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer sp) {
-            PixelShopMenu.open(sp);
+            PixelShopManager.openShop(sp, 0, false);
         }
         return InteractionResult.SUCCESS;
     }

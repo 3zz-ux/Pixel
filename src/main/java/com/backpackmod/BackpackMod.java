@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -27,18 +28,42 @@ public class BackpackMod implements ModInitializer {
         ModConfig.load(FabricLoader.getInstance().getConfigDir());
         ModRegistry.init();
 
+        // Networking payloads (C2S & S2C)
         PayloadTypeRegistry.serverboundPlay().register(OpenBackpackPayload.TYPE, OpenBackpackPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WaystonePayloads.SyncWaystonesPayload.TYPE, WaystonePayloads.SyncWaystonesPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(WaystonePayloads.WaystoneActionPayload.TYPE, WaystonePayloads.WaystoneActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ShopPayloads.SyncShopPayload.TYPE, ShopPayloads.SyncShopPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ShopPayloads.ShopActionPayload.TYPE, ShopPayloads.ShopActionPayload.CODEC);
+
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
+        ServerPlayNetworking.registerGlobalReceiver(WaystonePayloads.WaystoneActionPayload.TYPE,
+                (payload, ctx) -> WaystoneManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.ShopActionPayload.TYPE,
+                (payload, ctx) -> PixelShopManager.handleAction(ctx.player(), payload));
+
+        // World persistence lifecycle for Waystones & Pixel Shop/Market
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            WaystoneManager.loadForServer(server);
+            PixelShopManager.loadForServer(server);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            WaystoneManager.save();
+            PixelShopManager.save();
+        });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 PixelCommands.register(dispatcher));
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                PixelShopManager.notifyPendingOnJoin(handler.player));
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             var uuid = handler.player.getUUID();
             StructureBuilder.clearPlayerState(uuid);
             BackpackLogic.clearPlayerState(uuid);
             HomeTeleport.clearCooldown(uuid);
+            WaystoneManager.clearPlayerState(uuid);
         });
 
         PlayerBlockBreakEvents.BEFORE.register(BreakActions::before);
@@ -74,7 +99,9 @@ public class BackpackMod implements ModInitializer {
             for (var item : ModRegistry.EXCAVATORS) out.accept(item);
             out.accept(ModRegistry.GOLD_COIN);
             out.accept(ModRegistry.PIXEL_SHOP);
+            out.accept(ModRegistry.PIXEL_SHOP_EDITOR);
             out.accept(ModRegistry.PIXEL_RETURN_STONE);
+            out.accept(ModRegistry.PIXEL_WAYSTONE_ITEM);
             out.accept(ModRegistry.PIXEL_STORAGE);
             out.accept(ModRegistry.PIXEL_PORTAL);
             out.accept(ModRegistry.PIXEL_HOUSE);

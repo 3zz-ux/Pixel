@@ -33,6 +33,7 @@ public final class ModConfig {
     public boolean rightClickCropHarvest = true;
     public int hoeHarvestRadius = 1;
     public int homeTeleportCooldownSeconds = 10;
+    public int maxWaystonesPerPlayer = 32;
 
     public static ModConfig get() {
         return instance;
@@ -97,6 +98,7 @@ public final class ModConfig {
         structureConfirmSeconds = clamp(structureConfirmSeconds, 0, 15);
         hoeHarvestRadius = clamp(hoeHarvestRadius, 0, 3);
         homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 300);
+        maxWaystonesPerPlayer = clamp(maxWaystonesPerPlayer, 1, 128);
     }
 
     public static List<String> keys() {
@@ -113,7 +115,8 @@ public final class ModConfig {
                 "structureProtectValuableBlocks",
                 "rightClickCropHarvest",
                 "hoeHarvestRadius",
-                "homeTeleportCooldownSeconds"
+                "homeTeleportCooldownSeconds",
+                "maxWaystonesPerPlayer"
         );
     }
 
@@ -132,6 +135,7 @@ public final class ModConfig {
         map.put("rightClickCropHarvest", rightClickCropHarvest);
         map.put("hoeHarvestRadius", hoeHarvestRadius);
         map.put("homeTeleportCooldownSeconds", homeTeleportCooldownSeconds);
+        map.put("maxWaystonesPerPlayer", maxWaystonesPerPlayer);
         return map;
     }
 
@@ -155,6 +159,7 @@ public final class ModConfig {
                 case "rightclickcropharvest" -> rightClickCropHarvest = parseBoolStrict(v);
                 case "hoeharvestradius" -> hoeHarvestRadius = Integer.parseInt(v);
                 case "hometeleportcooldownseconds" -> homeTeleportCooldownSeconds = Integer.parseInt(v);
+                case "maxwaystonesperplayer" -> maxWaystonesPerPlayer = Integer.parseInt(v);
                 default -> { return false; }
             }
             sanitize();

@@ -15,13 +15,13 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
- * Pixel Return Stone:
- * - Shift + Right-Click: saves your Home location & dimension.
- * - Right-Click: teleports you straight back to your saved Home.
+ * Pixel Warp Stone (Return Stone):
+ * - Right-Click: Opens the multi-location Pixel Waystones menu to teleport anywhere.
+ * - Shift + Right-Click: Instantly saves your current position as a new Waypoint and opens the menu.
  */
 public class ReturnStoneItem extends Item {
     public ReturnStoneItem(Properties properties) {
-        super(properties.stacksTo(1).rarity(Rarity.RARE));
+        super(properties.stacksTo(1).rarity(Rarity.RARE).fireResistant());
     }
 
     @Override
@@ -30,18 +30,18 @@ public class ReturnStoneItem extends Item {
         tooltip.accept(Component.translatable("tooltip.backpackmod.return_stone_use")
                 .withStyle(ChatFormatting.AQUA));
         tooltip.accept(Component.translatable("tooltip.backpackmod.return_stone_set")
-                .withStyle(ChatFormatting.GRAY));
-        tooltip.accept(Component.translatable("tooltip.backpackmod.return_stone_cmd")
-                .withStyle(ChatFormatting.DARK_GRAY));
+                .withStyle(ChatFormatting.GOLD));
     }
 
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer sp) {
             if (sp.isShiftKeyDown()) {
-                HomeTeleport.setHome(sp);
+                WaystoneManager.addAtPlayer(sp, "", false, false, null);
+                WaystoneManager.openGui(sp);
             } else {
-                HomeTeleport.teleportHome(sp);
+                WaystoneManager.openGui(sp);
             }
         }
         return InteractionResult.SUCCESS;

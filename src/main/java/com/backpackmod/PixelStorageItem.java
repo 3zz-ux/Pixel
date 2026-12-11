@@ -15,10 +15,13 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.AnvilBlock;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
@@ -28,9 +31,9 @@ import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
- * Pixel Storage Item:
- * Grand Gothic cathedral stone-brick storage vault with player-facing rotation,
- * double-click confirmation, protected-block safety, and /pixel undo support.
+ * Pixel Storage Item (Upgraded):
+ * Grand Royal Cathedral Storage Vault with gilded blackstone trims, deepslate-tile ribbed arches,
+ * rear stained-glass rose window, central crafting/sorting islands, and glowing chandeliers.
  */
 public class PixelStorageItem extends Item {
     private static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-7, 7, -3, 19, -3, 30);
@@ -44,6 +47,8 @@ public class PixelStorageItem extends Item {
                                 Consumer<Component> tooltip, TooltipFlag flag) {
         tooltip.accept(Component.translatable("tooltip.backpackmod.structure_size", 15, 23, 34)
                 .withStyle(ChatFormatting.AQUA));
+        tooltip.accept(Component.translatable("tooltip.backpackmod.storage_features")
+                .withStyle(ChatFormatting.GOLD));
         tooltip.accept(Component.translatable("tooltip.backpackmod.structure_rotate")
                 .withStyle(ChatFormatting.GRAY));
         tooltip.accept(Component.translatable("tooltip.backpackmod.structure_confirm_hint")
@@ -73,6 +78,8 @@ public class PixelStorageItem extends Item {
         BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
         BlockState chiseledBricks = Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
         BlockState smoothStone = Blocks.SMOOTH_STONE.defaultBlockState();
+        BlockState gildedBlackstone = Blocks.GILDED_BLACKSTONE.defaultBlockState();
+        BlockState deepslateTiles = Blocks.DEEPSLATE_TILES.defaultBlockState();
         BlockState stoneStairs = Blocks.STONE_BRICK_STAIRS.defaultBlockState();
         BlockState darkOakPlanks = Blocks.DARK_OAK_PLANKS.defaultBlockState();
         BlockState darkOakStairs = Blocks.DARK_OAK_STAIRS.defaultBlockState();
@@ -81,8 +88,10 @@ public class PixelStorageItem extends Item {
         BlockState ochreFroglight = Blocks.OCHRE_FROGLIGHT.defaultBlockState();
         BlockState chain = getBlockState("chain", getBlockState("iron_chain", Blocks.IRON_BARS.defaultBlockState()));
         BlockState air = Blocks.AIR.defaultBlockState();
-        BlockState redCarpet = getBlockState("red_carpet", Blocks.STONE_BRICKS.defaultBlockState());
-        BlockState yellowCarpet = getBlockState("yellow_carpet", Blocks.GOLD_BLOCK.defaultBlockState());
+        BlockState redCarpet = Blocks.CARPET.red().defaultBlockState();
+        BlockState yellowCarpet = Blocks.CARPET.yellow().defaultBlockState();
+        BlockState purpleGlass = Blocks.STAINED_GLASS.purple().defaultBlockState();
+        BlockState yellowGlass = Blocks.STAINED_GLASS.yellow().defaultBlockState();
         BlockState potFern = Blocks.POTTED_FERN.defaultBlockState();
         BlockState hangingLantern = Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
         BlockState standingLantern = Blocks.LANTERN.defaultBlockState();
@@ -91,23 +100,17 @@ public class PixelStorageItem extends Item {
         // 1. Solid foundation (Y = -3 to -1) & clear interior (Y = 0 to 19)
         for (int x = -halfWidth - 1; x <= halfWidth + 1; x++) {
             for (int z = -3; z <= length + 1; z++) {
-                for (int fy = -3; fy <= -1; fy++) {
-                    p.set(x, fy, z, stoneBricks);
-                }
-                for (int y = 0; y <= height + 1; y++) {
-                    p.set(x, y, z, air);
-                }
+                for (int fy = -3; fy <= -1; fy++) p.set(x, fy, z, stoneBricks);
+                for (int y = 0; y <= height + 1; y++) p.set(x, y, z, air);
                 if (z >= 0 && z <= length) {
-                    if (Math.abs(x) == 2 && z % 6 == 0) {
-                        p.set(x, -1, z, chiseledBricks);
-                    } else if (Math.abs(x) == 2) {
-                        p.set(x, -1, z, smoothStone);
-                    }
+                    if (Math.abs(x) == 2 && z % 6 == 0) p.set(x, -1, z, gildedBlackstone);
+                    else if (Math.abs(x) == 2) p.set(x, -1, z, smoothStone);
+                    else if (x == 0 && z % 3 == 0) p.set(x, -1, z, chiseledBricks);
                 }
             }
         }
 
-        // 2. Central runner carpet (Z = 2 to 24)
+        // 2. Central royal runner carpet (Z = 2 to 24)
         for (int z = 2; z <= 24; z++) {
             for (int x = -1; x <= 1; x++) {
                 boolean border = (z == 2 || z == 24 || x == -1 || x == 1);
@@ -115,19 +118,25 @@ public class PixelStorageItem extends Item {
             }
         }
 
-        // 3. Side walls (X = -6 and X = 6)
+        // 3. Side walls with exterior stone buttresses
         for (int z = 0; z <= length; z++) {
+            boolean buttress = (z % 6 == 0);
             for (int y = 0; y <= 13; y++) {
-                p.set(-halfWidth, y, z, stoneBricks);
-                p.set(halfWidth, y, z, stoneBricks);
+                p.set(-halfWidth, y, z, (y == 0 || y == 13) ? deepslateTiles : stoneBricks);
+                p.set(halfWidth, y, z, (y == 0 || y == 13) ? deepslateTiles : stoneBricks);
+                if (buttress && y <= 11) {
+                    p.set(-halfWidth - 1, y, z, (y == 11) ? chiseledBricks : stoneBricks);
+                    p.set(halfWidth + 1, y, z, (y == 11) ? chiseledBricks : stoneBricks);
+                }
             }
         }
 
-        // 4. Pillars & chest bays along Z = 0 to 24
+        // 4. Pillars & gilded chest bays along Z = 0 to 24
         int[] pillarZ = { 0, 6, 12, 18, 24 };
         for (int pz : pillarZ) {
             for (int y = 0; y <= 12; y++) {
-                BlockState pState = (y == 0 || y == 4 || y == 8 || y == 12) ? chiseledBricks : stoneBricks;
+                BlockState pState = (y == 0 || y == 12) ? gildedBlackstone
+                        : ((y == 4 || y == 8) ? chiseledBricks : stoneBricks);
                 p.set(-5, y, pz, pState);
                 p.set(5, y, pz, pState);
             }
@@ -167,14 +176,13 @@ public class PixelStorageItem extends Item {
             p.set(5, 11, z, darkOakPlanks);
         }
 
-        // 5. Gothic ribbed corbel arches & sealed exterior roof
+        // 5. Gothic ribbed corbel arches with deepslate-tile outer roofing
         for (int z = -2; z <= 30; z++) {
             boolean isArchRib = (z % 6 == 0) || (z == -2) || (z == 0) || (z == length);
-            BlockState ribMat = isArchRib ? stoneBricks : darkOakPlanks;
+            BlockState ribMat = isArchRib ? stoneBricks : deepslateTiles;
 
-            p.set(-6, 13, z, stoneBricks);
-            p.set(6, 13, z, stoneBricks);
-
+            p.set(-6, 13, z, deepslateTiles);
+            p.set(6, 13, z, deepslateTiles);
             p.set(-5, 13, z, ribMat);
             p.set(5, 13, z, ribMat);
             p.set(-4, 14, z, ribMat);
@@ -185,120 +193,111 @@ public class PixelStorageItem extends Item {
             p.set(2, 16, z, ribMat);
             p.set(-1, 17, z, ribMat);
             p.set(1, 17, z, ribMat);
-
             p.set(0, 18, z, ribMat);
-            p.set(0, 19, z, isArchRib ? stoneBricks : darkOakPlanks);
+            p.set(0, 19, z, isArchRib ? gildedBlackstone : deepslateTiles);
         }
 
-        // 6. Hanging glowstone chandeliers
+        // 6. Hanging grand chandeliers
         int[] chandelierZ = { 6, 12, 18 };
         for (int cz : chandelierZ) {
-            for (int cy = 14; cy <= 18; cy++) {
-                p.set(0, cy, cz, chain);
-            }
+            for (int cy = 14; cy <= 18; cy++) p.set(0, cy, cz, chain);
             p.set(0, 13, cz, glowstone);
             p.set(1, 13, cz, darkOakFence);
             p.set(-1, 13, cz, darkOakFence);
             p.set(0, 13, cz + 1, darkOakFence);
             p.set(0, 13, cz - 1, darkOakFence);
-
             p.set(1, 12, cz, hangingLantern);
             p.set(-1, 12, cz, hangingLantern);
             p.set(0, 12, cz + 1, hangingLantern);
             p.set(0, 12, cz - 1, hangingLantern);
         }
 
-        // 7. Central display tables
-        int[] tableZ = { 9, 15 };
-        for (int tz : tableZ) {
-            for (int dz = 0; dz <= 1; dz++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    p.set(dx, 0, tz + dz, darkOakPlanks);
-                    p.set(dx, 1, tz + dz, (dx == 0 && dz == 1) ? standingLantern : potFern);
-                }
-            }
-        }
+        // 7. Central Sorting, Crafting & Smelting Utility Islands!
+        // Front island (Z = 9..10): Crafting, Anvil, Ender Chest, Smithing, Barrels
+        p.set(-1, 0, 9, Blocks.CRAFTING_TABLE.defaultBlockState());
+        p.set(0, 0, 9, Blocks.ENDER_CHEST.defaultBlockState());
+        p.set(1, 0, 9, Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, Direction.NORTH));
+        p.set(-1, 0, 10, Blocks.SMITHING_TABLE.defaultBlockState());
+        p.set(0, 0, 10, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP));
+        p.set(1, 0, 10, Blocks.GRINDSTONE.defaultBlockState());
+        p.set(0, 1, 10, standingLantern);
+
+        // Second island (Z = 15..16): Fast Smelting Station
+        p.set(-1, 0, 15, Blocks.BLAST_FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING, Direction.NORTH));
+        p.set(0, 0, 15, Blocks.FURNACE.defaultBlockState().setValue(FurnaceBlock.FACING, Direction.NORTH));
+        p.set(1, 0, 15, Blocks.SMOKER.defaultBlockState().setValue(FurnaceBlock.FACING, Direction.NORTH));
+        p.set(-1, 0, 16, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.SOUTH));
+        p.set(0, 0, 16, darkOakPlanks);
+        p.set(1, 0, 16, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.SOUTH));
+        p.set(0, 1, 16, standingLantern);
 
         // 8. Elevated mezzanine balcony & staircase
         for (int step = 0; step <= 3; step++) {
             int sz = 25 + step;
             int sy = step;
             for (int sx = -2; sx <= 2; sx++) {
-                for (int fy = 0; fy < sy; fy++) {
-                    p.set(sx, fy, sz, stoneBricks);
-                }
+                for (int fy = 0; fy < sy; fy++) p.set(sx, fy, sz, stoneBricks);
                 p.set(sx, sy, sz, stoneStairs.setValue(StairBlock.FACING, Direction.SOUTH));
             }
         }
         for (int bx = -4; bx <= 4; bx++) {
-            for (int bz = 28; bz <= 29; bz++) {
-                p.set(bx, 4, bz, darkOakPlanks);
-            }
+            for (int bz = 28; bz <= 29; bz++) p.set(bx, 4, bz, darkOakPlanks);
         }
-        for (int bx = -4; bx <= 4; bx++) {
-            p.set(bx, 5, 28, darkOakFence);
-        }
+        for (int bx = -4; bx <= 4; bx++) p.set(bx, 5, 28, darkOakFence);
         p.set(-4, 6, 28, standingLantern);
         p.set(4, 6, 28, standingLantern);
 
-        // 9. Sealed rear wall (Z = 30) & bookshelf alcove
+        // 9. Rear cathedral wall (Z = 30) with Glowing Purple & Gold Rose Window + Library
         for (int bx = -halfWidth; bx <= halfWidth; bx++) {
             for (int by = 0; by <= 18; by++) {
                 int maxGableY = 18 - Math.abs(bx);
                 if (by <= maxGableY) {
-                    p.set(bx, by, 30, stoneBricks);
+                    int distSq = bx * bx + (by - 12) * (by - 12);
+                    if (distSq <= 1) p.set(bx, by, 30, yellowGlass);
+                    else if (distSq <= 5) p.set(bx, by, 30, purpleGlass);
+                    else p.set(bx, by, 30, stoneBricks);
                 }
             }
         }
         for (int bx = -2; bx <= 2; bx++) {
-            for (int by = 6; by <= 8; by++) {
-                p.set(bx, by, 29, Blocks.BOOKSHELF.defaultBlockState());
-            }
+            for (int by = 5; by <= 7; by++) p.set(bx, by, 29, Blocks.BOOKSHELF.defaultBlockState());
         }
-        p.set(0, 9, 29, hangingLantern);
+        p.set(0, 5, 28, Blocks.LECTERN.defaultBlockState());
+        p.set(0, 8, 29, hangingLantern);
 
-        // 10. Front entrance facade & grand porch canopy
+        // 10. Front entrance facade & grand gilded porch canopy
         for (int bx = -halfWidth; bx <= halfWidth; bx++) {
             for (int by = 0; by <= 18; by++) {
                 int maxGableY = 18 - Math.abs(bx);
                 if (by <= maxGableY) {
-                    p.set(bx, by, 0, stoneBricks);
+                    int distSq = bx * bx + (by - 11) * (by - 11);
+                    if (distSq <= 4) p.set(bx, by, 0, (distSq <= 1) ? yellowGlass : purpleGlass);
+                    else p.set(bx, by, 0, stoneBricks);
                 }
             }
         }
         for (int ex = -1; ex <= 0; ex++) {
-            for (int ey = 0; ey <= 2; ey++) {
-                p.set(ex, ey, 0, air);
-            }
+            for (int ey = 0; ey <= 2; ey++) p.set(ex, ey, 0, air);
         }
         p.set(-1, 0, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER).setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT));
         p.set(-1, 1, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER).setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT));
         p.set(0, 0, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER).setValue(DoorBlock.HINGE, DoorHingeSide.LEFT));
         p.set(0, 1, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER).setValue(DoorBlock.HINGE, DoorHingeSide.LEFT));
 
-        p.set(-1, 2, 0, stoneBricks);
-        p.set(0, 2, 0, stoneBricks);
-        p.set(-1, 3, 0, stoneBricks);
-        p.set(0, 3, 0, stoneBricks);
-        p.set(-1, 4, 0, stoneBricks);
-        p.set(0, 4, 0, stoneBricks);
-
         for (int py = 0; py <= 4; py++) {
-            p.set(-3, py, -2, (py == 0 || py == 4) ? chiseledBricks : stoneBricks);
-            p.set(2, py, -2, (py == 0 || py == 4) ? chiseledBricks : stoneBricks);
+            p.set(-3, py, -2, (py == 0 || py == 4) ? gildedBlackstone : stoneBricks);
+            p.set(2, py, -2, (py == 0 || py == 4) ? gildedBlackstone : stoneBricks);
         }
         p.set(-3, 5, -2, standingLantern);
         p.set(2, 5, -2, standingLantern);
 
         for (int pz = -2; pz <= -1; pz++) {
-            for (int px = -3; px <= 2; px++) {
-                p.set(px, 5, pz, darkOakPlanks);
-            }
+            for (int px = -3; px <= 2; px++) p.set(px, 5, pz, darkOakPlanks);
             p.set(-3, 6, pz, darkOakStairs.setValue(StairBlock.FACING, Direction.EAST));
-            p.set(-2, 6, pz, stoneBricks);
+            p.set(-2, 6, pz, deepslateTiles);
             p.set(-1, 6, pz, stoneStairs.setValue(StairBlock.FACING, Direction.EAST));
             p.set(0, 6, pz, stoneStairs.setValue(StairBlock.FACING, Direction.WEST));
-            p.set(1, 6, pz, stoneBricks);
+            p.set(1, 6, pz, deepslateTiles);
             p.set(2, 6, pz, darkOakStairs.setValue(StairBlock.FACING, Direction.WEST));
         }
         p.set(-1, 4, -1, hangingLantern);

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "AEA",
+    "SGS"
+  ],
+  "key": {
+    "S": "minecraft:stone_bricks",
+    "A": "minecraft:amethyst_shard",
+    "E": "minecraft:ender_pearl",
+    "G": "backpackmod:gold_coin"
+  },
+  "result": {
+    "id": "backpackmod:pixel_waystone",
+    "count": 1
+  }
+}

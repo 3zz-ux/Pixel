@@ -19,13 +19,17 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Unit;
-import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.ToolMaterial;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public final class ModRegistry {
     public static final EnumMap<BackpackTier, Item> BACKPACKS = new EnumMap<>(BackpackTier.class);
@@ -38,12 +42,15 @@ public final class ModRegistry {
     public static AttachmentType<Boolean> XP_MARK;
 
     public static MenuType<BackpackMenu> BACKPACK_MENU;
-    public static MenuType<PixelShopMenu> PIXEL_SHOP_MENU;
     public static RecipeSerializer<UpgradeRecipe> UPGRADE_RECIPE;
+
+    public static Block PIXEL_WAYSTONE_BLOCK;
 
     public static Item GOLD_COIN;
     public static Item PIXEL_SHOP;
+    public static Item PIXEL_SHOP_EDITOR;
     public static Item PIXEL_RETURN_STONE;
+    public static Item PIXEL_WAYSTONE_ITEM;
     public static Item PIXEL_STORAGE;
     public static Item PIXEL_PORTAL;
     public static Item PIXEL_HOUSE;
@@ -53,6 +60,11 @@ public final class ModRegistry {
     private static Item item(String name, Function<Item.Properties, Item> factory, Item.Properties props) {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, BackpackMod.id(name));
         return Registry.register(BuiltInRegistries.ITEM, key, factory.apply(props.setId(key)));
+    }
+
+    private static Block block(String name, Function<BlockBehaviour.Properties, Block> factory, BlockBehaviour.Properties props) {
+        ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, BackpackMod.id(name));
+        return Registry.register(BuiltInRegistries.BLOCK, key, factory.apply(props.setId(key)));
     }
 
     private record ToolSpec(String name, ToolMaterial material, int size) {}
@@ -68,11 +80,19 @@ public final class ModRegistry {
                 .syncWith(ItemStack.OPTIONAL_STREAM_CODEC, AttachmentSyncPredicate.all())
                 .copyOnDeath());
 
+        // Kept for seamless migration of legacy Wave 2 homes into Waystones
         HOME_LOCATION = AttachmentRegistry.create(BackpackMod.id("home_location"), b -> b
                 .persistent(HomeLocation.CODEC)
                 .copyOnDeath());
 
         XP_MARK = AttachmentRegistry.create(BackpackMod.id("xp_x6"), b -> b.persistent(Codec.BOOL));
+
+        PIXEL_WAYSTONE_BLOCK = block("pixel_waystone", PixelWaystoneBlock::new,
+                BlockBehaviour.Properties.of()
+                        .strength(3.5f, 12.0f)
+                        .sound(SoundType.AMETHYST)
+                        .lightLevel(s -> 10)
+                        .noOcclusion());
 
         for (BackpackTier t : BackpackTier.values()) {
             Item.Properties p = new Item.Properties().stacksTo(1)
@@ -107,7 +127,11 @@ public final class ModRegistry {
 
         GOLD_COIN = item("gold_coin", Item::new, new Item.Properties());
         PIXEL_SHOP = item("pixel_shop", PixelShopItem::new, new Item.Properties());
+        PIXEL_SHOP_EDITOR = item("pixel_shop_editor", ShopEditorItem::new, new Item.Properties());
         PIXEL_RETURN_STONE = item("pixel_return_stone", ReturnStoneItem::new, new Item.Properties());
+        PIXEL_WAYSTONE_ITEM = item("pixel_waystone",
+                props -> new BlockItem(PIXEL_WAYSTONE_BLOCK, props),
+                new Item.Properties().rarity(Rarity.RARE));
         PIXEL_STORAGE = item("pixel_storage", PixelStorageItem::new, new Item.Properties());
         PIXEL_PORTAL = item("pixel_portal", PixelPortalItem::new, new Item.Properties());
         PIXEL_HOUSE = item("pixel_house", PixelHouseItem::new, new Item.Properties());
@@ -116,8 +140,6 @@ public final class ModRegistry {
 
         BACKPACK_MENU = Registry.register(BuiltInRegistries.MENU, BackpackMod.id("backpack"),
                 new ExtendedMenuType<BackpackMenu, Integer>(BackpackMenu::new, ByteBufCodecs.VAR_INT));
-        PIXEL_SHOP_MENU = Registry.register(BuiltInRegistries.MENU, BackpackMod.id("pixel_shop"),
-                new MenuType<>(PixelShopMenu::new, FeatureFlags.VANILLA_SET));
         UPGRADE_RECIPE = Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, BackpackMod.id("backpack_upgrade"),
                 new RecipeSerializer<UpgradeRecipe>(MapCodec.unit(UpgradeRecipe::new), StreamCodec.unit(new UpgradeRecipe())));
     }
