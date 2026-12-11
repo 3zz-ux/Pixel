@@ -277,7 +277,8 @@ public class PixelStorageItem extends Item {
             }
         }
         for (int ex = -1; ex <= 0; ex++) {
-            for (int ey = 0; ey <= 2; ey++) p.set(ex, ey, 0, air);
+            for (int ey = 0; ey <= 1; ey++) p.set(ex, ey, 0, air);
+            p.set(ex, 2, 0, chiseledBricks);
         }
         p.set(-1, 0, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER).setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT));
         p.set(-1, 1, 0, darkOakDoor.setValue(DoorBlock.FACING, Direction.SOUTH).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER).setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT));

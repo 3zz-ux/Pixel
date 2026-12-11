@@ -21,7 +21,8 @@ public final class WaystonePayloads {
             List<WaystoneEntry> entries,
             boolean openScreen,
             boolean canAdmin,
-            String playerUuid
+            String playerUuid,
+            boolean promptNewName
     ) implements CustomPacketPayload {
         public static final Type<SyncWaystonesPayload> TYPE =
                 new Type<>(BackpackMod.id("sync_waystones"));
@@ -35,6 +36,7 @@ public final class WaystonePayloads {
                     buf.writeBoolean(p.openScreen);
                     buf.writeBoolean(p.canAdmin);
                     buf.writeUtf(p.playerUuid == null ? "" : p.playerUuid, 64);
+                    buf.writeBoolean(p.promptNewName);
                 },
                 buf -> {
                     int n = Math.min(256, Math.max(0, buf.readVarInt()));
@@ -45,7 +47,8 @@ public final class WaystonePayloads {
                     boolean open = buf.readBoolean();
                     boolean admin = buf.readBoolean();
                     String uuid = buf.readUtf(64);
-                    return new SyncWaystonesPayload(list, open, admin, uuid);
+                    boolean promptNew = buf.readBoolean();
+                    return new SyncWaystonesPayload(list, open, admin, uuid, promptNew);
                 }
         );
 

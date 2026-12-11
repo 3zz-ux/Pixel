@@ -40,9 +40,10 @@ public class BackpackClient implements ClientModInitializer {
                 ctx.client().execute(() -> {
                     var mc = ctx.client();
                     if (mc.gui.screen() instanceof WaystoneScreen ws) {
-                        ws.updateData(payload.entries(), payload.canAdmin(), payload.playerUuid());
+                        ws.updateData(payload.entries(), payload.canAdmin(), payload.playerUuid(), payload.promptNewName());
                     } else if (payload.openScreen()) {
-                        mc.gui.setScreen(new WaystoneScreen(payload.entries(), payload.canAdmin(), payload.playerUuid()));
+                        mc.gui.setScreen(new WaystoneScreen(
+                                payload.entries(), payload.canAdmin(), payload.playerUuid(), payload.promptNewName()));
                     }
                 }));
 

@@ -214,14 +214,23 @@ public final class WaystoneManager {
 
     public static void openGui(ServerPlayer player) {
         migrateLegacyHome(player);
-        syncTo(player, true);
+        syncTo(player, true, false);
+    }
+
+    public static void openGuiForNew(ServerPlayer player) {
+        migrateLegacyHome(player);
+        syncTo(player, true, true);
     }
 
     public static void syncTo(ServerPlayer player, boolean openScreen) {
+        syncTo(player, openScreen, false);
+    }
+
+    public static void syncTo(ServerPlayer player, boolean openScreen, boolean promptNewName) {
         boolean admin = PixelCommands.isCreativeOrAdmin(player);
         List<WaystoneEntry> visible = getVisibleFor(player.getStringUUID(), admin);
         ServerPlayNetworking.send(player, new WaystonePayloads.SyncWaystonesPayload(
-                visible, openScreen, admin, player.getStringUUID()));
+                visible, openScreen, admin, player.getStringUUID(), promptNewName));
     }
 
     public static WaystoneEntry addAtPlayer(ServerPlayer player, String requestedName, boolean global, boolean blockBound, BlockPos blockPos) {

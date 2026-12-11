@@ -38,8 +38,7 @@ public class ReturnStoneItem extends Item {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer sp) {
             if (sp.isShiftKeyDown()) {
-                WaystoneManager.addAtPlayer(sp, "", false, false, null);
-                WaystoneManager.openGui(sp);
+                WaystoneManager.openGuiForNew(sp);
             } else {
                 WaystoneManager.openGui(sp);
             }

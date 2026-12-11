@@ -39,6 +39,7 @@ public final class StructureBuilder {
             String structureNameKey,
             ResourceKey<Level> dimension,
             Map<BlockPos, BlockState> previousStates,
+            List<UUID> spawnedEntities,
             ItemStack refundItem
     ) {}
 
@@ -70,6 +71,17 @@ public final class StructureBuilder {
             case CLOCKWISE_180 -> new int[] { -dx, dy, -dz };
             case COUNTERCLOCKWISE_90 -> new int[] { dz, dy, -dx };
         };
+    }
+
+    public static float rotateYaw(float baseYaw, Rotation rotation) {
+        float delta = switch (rotation) {
+            case NONE -> 0f;
+            case CLOCKWISE_90 -> 90f;
+            case CLOCKWISE_180 -> 180f;
+            case COUNTERCLOCKWISE_90 -> 270f;
+        };
+        float y = (baseYaw + delta) % 360f;
+        return y < 0f ? y + 360f : y;
     }
 
     public static BlockPos transform(BlockPos origin, int dx, int dy, int dz, Rotation rotation) {
@@ -141,7 +153,8 @@ public final class StructureBuilder {
 
         // 3. Build with rotation & undo capture
         Map<BlockPos, BlockState> snapshot = new LinkedHashMap<>();
-        Placer placer = new Placer(level, origin, rotation, snapshot);
+        List<UUID> spawnedEntities = new ArrayList<>();
+        Placer placer = new Placer(level, origin, rotation, snapshot, spawnedEntities);
         buildFn.accept(placer);
 
         for (SoundEvent sound : sounds) {
@@ -155,7 +168,7 @@ public final class StructureBuilder {
                 ctx.getItemInHand().shrink(1);
             }
             LAST_UNDO.put(player.getUUID(), new UndoEntry(
-                    structureNameKey, level.dimension(), snapshot, refund));
+                    structureNameKey, level.dimension(), snapshot, spawnedEntities, refund));
             player.sendSystemMessage(Component.translatable(builtMessageKey));
             player.sendSystemMessage(Component.translatable("message.backpackmod.structure_undo_hint"));
         }
@@ -174,6 +187,13 @@ public final class StructureBuilder {
         if (!level.dimension().equals(entry.dimension())) {
             player.sendSystemMessage(Component.translatable("message.backpackmod.undo_wrong_dimension"));
             return false;
+        }
+
+        for (UUID entityId : entry.spawnedEntities()) {
+            var entity = level.getEntity(entityId);
+            if (entity != null) {
+                entity.discard();
+            }
         }
 
         List<Map.Entry<BlockPos, BlockState>> entries = new ArrayList<>(entry.previousStates().entrySet());
@@ -224,12 +244,35 @@ public final class StructureBuilder {
         private final BlockPos origin;
         private final Rotation rotation;
         private final Map<BlockPos, BlockState> snapshot;
+        private final List<UUID> spawnedEntities;
 
-        private Placer(Level level, BlockPos origin, Rotation rotation, Map<BlockPos, BlockState> snapshot) {
+        private Placer(Level level, BlockPos origin, Rotation rotation,
+                       Map<BlockPos, BlockState> snapshot, List<UUID> spawnedEntities) {
             this.level = level;
             this.origin = origin;
             this.rotation = rotation;
             this.snapshot = snapshot;
+            this.spawnedEntities = spawnedEntities;
+        }
+
+        public Level level() {
+            return level;
+        }
+
+        public Rotation rotation() {
+            return rotation;
+        }
+
+        public BlockPos worldPos(int dx, int dy, int dz) {
+            return transform(origin, dx, dy, dz, rotation).immutable();
+        }
+
+        public float rotateYaw(float baseYaw) {
+            return StructureBuilder.rotateYaw(baseYaw, rotation);
+        }
+
+        public void trackSpawnedEntity(UUID entityUuid) {
+            if (entityUuid != null) spawnedEntities.add(entityUuid);
         }
 
         public void set(int dx, int dy, int dz, BlockState state) {

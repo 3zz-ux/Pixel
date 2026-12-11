@@ -3,16 +3,14 @@
   "category": "misc",
   "pattern": [
     " G ",
-    "AEA",
-    " G "
+    "GIG"
   ],
   "key": {
     "G": "minecraft:gold_ingot",
-    "A": "minecraft:amethyst_shard",
-    "E": "minecraft:ender_pearl"
+    "I": "minecraft:iron_ingot"
   },
   "result": {
-    "count": 1,
-    "id": "backpackmod:pixel_return_stone"
+    "id": "backpackmod:pixel_return_stone",
+    "count": 1
   }
 }

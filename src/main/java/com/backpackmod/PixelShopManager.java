@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
@@ -43,6 +45,7 @@ public final class PixelShopManager {
     private static final List<ShopPayloads.ServerOffer> SERVER_OFFERS = new ArrayList<>();
     private static final List<ShopPayloads.PlayerListing> PLAYER_LISTINGS = new ArrayList<>();
     private static final Map<String, Integer> PENDING_COINS = new HashMap<>();
+    private static final Set<UUID> ACTIVE_EDITORS = ConcurrentHashMap.newKeySet();
 
     private static Path saveFile;
     private static HolderLookup.Provider registryAccess;
@@ -58,9 +61,24 @@ public final class PixelShopManager {
         SERVER_OFFERS.clear();
         PLAYER_LISTINGS.clear();
         PENDING_COINS.clear();
+        ACTIVE_EDITORS.clear();
         saveFile = null;
         registryAccess = null;
         initializedDefaults = false;
+    }
+
+    public static void clearPlayerState(UUID uuid) {
+        if (uuid != null) ACTIVE_EDITORS.remove(uuid);
+    }
+
+    public static boolean isEditorSession(UUID uuid) {
+        return uuid != null && ACTIVE_EDITORS.contains(uuid);
+    }
+
+    public static void setEditorSession(UUID uuid, boolean enabled) {
+        if (uuid == null) return;
+        if (enabled) ACTIVE_EDITORS.add(uuid);
+        else ACTIVE_EDITORS.remove(uuid);
     }
 
     public static synchronized void ensureDefaults() {
@@ -279,14 +297,15 @@ public final class PixelShopManager {
 
     // ---- ServerPlayer networking & transactions ----
 
-    public static void openShop(ServerPlayer player, int initialTab, boolean editMode) {
+    public static void openShop(ServerPlayer player, int initialTab, boolean editorSession) {
         ensureDefaults();
-        boolean canEdit = PixelCommands.isCreativeOrAdmin(player);
-        syncTo(player, true, initialTab, editMode && canEdit);
+        boolean allowEdit = editorSession && PixelCommands.isCreativeOrAdmin(player);
+        setEditorSession(player.getUUID(), allowEdit);
+        syncTo(player, true, initialTab, allowEdit);
     }
 
     public static void syncTo(ServerPlayer player, boolean openScreen, int initialTab, boolean editMode) {
-        boolean canEdit = PixelCommands.isCreativeOrAdmin(player);
+        boolean canEdit = isEditorSession(player.getUUID()) && PixelCommands.isCreativeOrAdmin(player);
         int coins = PixelShopCatalog.countInInventory(player.getInventory(), ModRegistry.GOLD_COIN);
         int pending = getPendingCoins(player.getStringUUID());
         ServerPlayNetworking.send(player, new ShopPayloads.SyncShopPayload(
@@ -303,15 +322,16 @@ public final class PixelShopManager {
     }
 
     public static void handleAction(ServerPlayer player, ShopPayloads.ShopActionPayload payload) {
-        boolean canEdit = PixelCommands.isCreativeOrAdmin(player);
+        boolean canEditSession = isEditorSession(player.getUUID()) && PixelCommands.isCreativeOrAdmin(player);
+        boolean bypassListingLimit = PixelCommands.isCreativeOrAdmin(player);
         switch (payload.action()) {
             case ShopPayloads.ACTION_BUY_SERVER -> handleBuyServer(player, payload.targetId());
             case ShopPayloads.ACTION_BUY_PLAYER -> handleBuyPlayerListing(player, payload.targetId());
-            case ShopPayloads.ACTION_CANCEL_LISTING -> handleCancelListing(player, payload.targetId(), canEdit);
-            case ShopPayloads.ACTION_LIST_PLAYER_ITEM -> handleListPlayerItem(player, payload.invSlot(), payload.quantity(), payload.price(), canEdit);
+            case ShopPayloads.ACTION_CANCEL_LISTING -> handleCancelListing(player, payload.targetId(), canEditSession);
+            case ShopPayloads.ACTION_LIST_PLAYER_ITEM -> handleListPlayerItem(player, payload.invSlot(), payload.quantity(), payload.price(), bypassListingLimit);
             case ShopPayloads.ACTION_CLAIM_COINS -> handleClaimCoins(player);
             case ShopPayloads.ACTION_ADMIN_ADD_OFFER -> {
-                if (!canEdit) {
+                if (!canEditSession) {
                     player.sendSystemMessage(Component.translatable("message.backpackmod.creative_only"));
                     playSound(player, SoundEvents.VILLAGER_NO, 0.9f);
                     return;
@@ -319,7 +339,7 @@ public final class PixelShopManager {
                 handleAdminAddOffer(player, payload.invSlot(), payload.quantity(), payload.price());
             }
             case ShopPayloads.ACTION_ADMIN_REMOVE_OFFER -> {
-                if (!canEdit) {
+                if (!canEditSession) {
                     player.sendSystemMessage(Component.translatable("message.backpackmod.creative_only"));
                     playSound(player, SoundEvents.VILLAGER_NO, 0.9f);
                     return;

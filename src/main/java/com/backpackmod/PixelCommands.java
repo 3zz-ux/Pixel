@@ -195,7 +195,17 @@ public final class PixelCommands {
                                             int n = PixelShopManager.clearPlayerMarket();
                                             ctx.getSource().sendSuccess(() -> Component.translatable("command.backpackmod.admin_market_cleared", n), true);
                                             return 1;
-                                        }))))
+                                        })))
+                        .then(Commands.literal("spawnmerchant")
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    StoreSpawnerItem.spawnMerchantNpc(
+                                            player.level(),
+                                            player.getX(), player.getY(), player.getZ(),
+                                            player.getYRot());
+                                    ctx.getSource().sendSuccess(() -> Component.translatable("command.backpackmod.admin_spawned_merchant"), true);
+                                    return 1;
+                                })))
         );
     }
 
