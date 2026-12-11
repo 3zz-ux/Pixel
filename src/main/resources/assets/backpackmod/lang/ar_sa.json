@@ -163,6 +163,8 @@
   "message.backpackmod.night_vision_on": "§6§l[بكسل] §aالرؤية الليلية: مفعّلة",
   "message.backpackmod.night_vision_off": "§6§l[بكسل] §cالرؤية الليلية: متوقفة",
   "message.backpackmod.hud_on": "§6§l[شاشة بكسل] §aشاشة المعلومات: ظاهرة",
+  "message.backpackmod.hud_full": "§6§l[شاشة بكسل] §aالوضع الكامل §7(الإحداثيات، الوقت، الفريمات، الدروع)",
+  "message.backpackmod.hud_compact": "§6§l[شاشة بكسل] §eالوضع المختصر §7(شريط علوي خفيف)",
   "message.backpackmod.hud_off": "§6§l[شاشة بكسل] §cشاشة المعلومات: مخفية",
   "message.backpackmod.creative_only": "§c[بكسل] هذا الإجراء مخصص لوضع الإبداع (Creative) أو الأدمن فقط!",
   "message.backpackmod.structure_confirm": "§6§l[بكسل] §eاضغط كليك يمين مرة أخرى خلال %3$s ثوانٍ لبناء §b%1$s §e(باتجاه %2$s)",

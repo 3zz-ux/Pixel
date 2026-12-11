@@ -98,9 +98,13 @@ public class BackpackClient implements ClientModInitializer {
 
             while (hudToggleKey.consumeClick()) {
                 if (mc.player != null) {
-                    boolean nowOn = PixelHudOverlay.toggle();
-                    mc.player.sendOverlayMessage(Component.translatable(
-                            nowOn ? "message.backpackmod.hud_on" : "message.backpackmod.hud_off"));
+                    PixelHudOverlay.HudMode next = PixelHudOverlay.cycleMode();
+                    String key = switch (next) {
+                        case FULL -> "message.backpackmod.hud_full";
+                        case COMPACT -> "message.backpackmod.hud_compact";
+                        case OFF -> "message.backpackmod.hud_off";
+                    };
+                    mc.player.sendOverlayMessage(Component.translatable(key));
                 }
             }
         });
