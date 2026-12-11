@@ -9,7 +9,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -58,23 +57,6 @@ public final class PixelCommands {
                             PixelShopManager.openShop(player, 0, false);
                             return 1;
                         }))
-                .then(Commands.literal("trade")
-                        .then(Commands.literal("accept")
-                                .executes(ctx -> {
-                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    return TradeManager.acceptRequest(player) ? 1 : 0;
-                                }))
-                        .then(Commands.literal("decline")
-                                .executes(ctx -> {
-                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    return TradeManager.declineRequest(player) ? 1 : 0;
-                                }))
-                        .then(Commands.argument("target", EntityArgument.player())
-                                .executes(ctx -> {
-                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    ServerPlayer target = EntityArgument.getPlayer(ctx, "target");
-                                    return TradeManager.requestTrade(player, target) ? 1 : 0;
-                                })))
                 .then(Commands.literal("waystones")
                         .executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();

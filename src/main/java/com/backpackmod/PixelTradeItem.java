@@ -16,8 +16,8 @@ import net.minecraft.world.level.Level;
 
 /**
  * Pixel Trade Contract Item:
- * - Right-Click another player: Sends a trade request (or opens Trade GUI immediately if mutual!).
- * - Right-Click in air: Accepts an incoming pending trade request, or displays trade instructions.
+ * - Right-Click anywhere: Opens the standalone Pixel Trade Hub GUI (like Pixel Shop — no commands needed!).
+ * - Right-Click another player directly: Sends a trade request and opens the Trade Hub immediately.
  */
 public class PixelTradeItem extends Item {
     public PixelTradeItem(Properties properties) {
@@ -27,11 +27,11 @@ public class PixelTradeItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
                                 Consumer<Component> tooltip, TooltipFlag flag) {
-        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_use")
+        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_open")
                 .withStyle(ChatFormatting.GOLD));
-        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_accept")
+        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_use")
                 .withStyle(ChatFormatting.AQUA));
-        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_cmd")
+        tooltip.accept(Component.translatable("tooltip.backpackmod.trade_item_safe")
                 .withStyle(ChatFormatting.GRAY));
     }
 
@@ -39,11 +39,7 @@ public class PixelTradeItem extends Item {
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (player instanceof ServerPlayer sp) {
-            if (TradeManager.hasPendingRequest(sp.getUUID())) {
-                TradeManager.acceptRequest(sp);
-            } else {
-                sp.sendOverlayMessage(Component.translatable("message.backpackmod.trade_item_hint"));
-            }
+            TradeManager.openTradeHub(sp);
         }
         return InteractionResult.SUCCESS;
     }

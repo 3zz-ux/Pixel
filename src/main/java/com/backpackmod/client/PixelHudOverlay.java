@@ -79,7 +79,7 @@ public final class PixelHudOverlay {
         int line2W = 18 + font.width(coinText) + (hasPack ? (14 + 18 + font.width(packText) + 16) : 0);
         int boxW = Math.max(line1W, line2W) + 14;
         int boxH = 34;
-        int x = 6;
+        int x = computeHudX(g.guiWidth(), boxW);
         int y = 6;
 
         // Crisp dark beveled HUD card with subtle warm gold accent border
@@ -117,6 +117,11 @@ public final class PixelHudOverlay {
             if (part.length() > 1) sb.append(part.substring(1));
         }
         return sb.toString();
+    }
+
+    /** Anchors the HUD card cleanly to the top-right corner with a 6px margin. */
+    public static int computeHudX(int screenWidth, int boxWidth) {
+        return Math.max(6, screenWidth - boxWidth - 6);
     }
 
     private PixelHudOverlay() {}

@@ -104,11 +104,14 @@ public class BackpackMod implements ModInitializer {
                 return InteractionResult.SUCCESS;
             }
 
-            // Right-clicking another player with Pixel Trade item sends/accepts a trade request!
+            // Right-clicking another player with Pixel Trade item sends request & opens Trade Hub (or Trade Window if mutual)
             if (entity instanceof ServerPlayer target && player.getItemInHand(hand).is(ModRegistry.PIXEL_TRADE)) {
                 if (level.isClientSide()) return InteractionResult.SUCCESS;
                 if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
                     TradeManager.requestTrade(sp, target);
+                    if (!TradeManager.hasActiveSession(sp.getUUID())) {
+                        TradeManager.openTradeHub(sp);
+                    }
                 }
                 return InteractionResult.SUCCESS;
             }
