@@ -4,11 +4,14 @@ import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -79,11 +82,31 @@ public final class BreakActions {
 
         int aoe = aoeSize(tool);
         if (aoe > 1) { // Hammer or Excavator AOE
-            for (BlockPos p : findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, aoe, false)) {
+            List<BlockPos> extra = findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, aoe, false);
+            for (BlockPos p : extra) {
                 breakNoDamage(sl, sp, p, tool);
+            }
+            if (!extra.isEmpty()) {
+                spawnToolImpactParticles(sl, pos, tool);
             }
         }
         return true; // origin block breaks normally (Fortune / Silk Touch apply via the tool)
+    }
+
+    private static void spawnToolImpactParticles(ServerLevel sl, BlockPos center, ItemStack tool) {
+        double cx = center.getX() + 0.5;
+        double cy = center.getY() + 0.5;
+        double cz = center.getZ() + 0.5;
+        if (tool.getItem() instanceof HammerItem) {
+            // Crisp radial spark & dust burst for weighty hammer slam feel
+            sl.sendParticles(ParticleTypes.CRIT, cx, cy, cz, 10, 0.55, 0.45, 0.55, 0.14);
+            sl.sendParticles(ParticleTypes.CLOUD, cx, cy, cz, 6, 0.45, 0.25, 0.45, 0.04);
+            sl.playSound(null, center, SoundEvents.ANVIL_PLACE, SoundSource.BLOCKS, 0.16f, 0.72f);
+        } else if (tool.getItem() instanceof ExcavatorItem) {
+            // Crisp sweeping dust puff for wide earth-scoop dig
+            sl.sendParticles(ParticleTypes.SWEEP_ATTACK, cx, cy + 0.1, cz, 1, 0.0, 0.0, 0.0, 0.0);
+            sl.sendParticles(ParticleTypes.POOF, cx, cy, cz, 8, 0.6, 0.25, 0.6, 0.05);
+        }
     }
 
     public static int aoeSize(ItemStack tool) {

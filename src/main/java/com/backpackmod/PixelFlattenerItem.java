@@ -207,12 +207,24 @@ public class PixelFlattenerItem extends Item {
         }
 
         StructureBuilder.recordExternalUndo(sp, "item.backpackmod.pixel_flattener", sl.dimension(), undoSnapshot);
+        spawnFlattenSweepParticles(sl, box);
         sl.playSound(null, pos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 0.7f, 1.25f);
         sp.sendSystemMessage(Component.translatable("message.backpackmod.flattener_done", targets.size()));
         if (skippedProtected > 0) {
             sp.sendOverlayMessage(Component.translatable("message.backpackmod.flattener_skipped", skippedProtected));
         }
         return InteractionResult.SUCCESS;
+    }
+
+    private static void spawnFlattenSweepParticles(ServerLevel sl, FlattenBox box) {
+        double y = box.minY() + 0.35;
+        double cx = (box.minX() + box.maxX() + 1) * 0.5;
+        double cz = (box.minZ() + box.maxZ() + 1) * 0.5;
+        double rx = Math.min(12.0, (box.maxX() - box.minX() + 1) * 0.45);
+        double rz = Math.min(12.0, (box.maxZ() - box.minZ() + 1) * 0.45);
+        sl.sendParticles(ParticleTypes.END_ROD, cx, y, cz, 28, rx, 0.25, rz, 0.02);
+        sl.sendParticles(ParticleTypes.WAX_ON, cx, y + 0.15, cz, 20, rx, 0.15, rz, 0.01);
+        sl.sendParticles(ParticleTypes.CLOUD, cx, y + 0.1, cz, 14, rx, 0.15, rz, 0.03);
     }
 
     private static void mergeStack(List<ItemStack> list, ItemStack incoming) {
