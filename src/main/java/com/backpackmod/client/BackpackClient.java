@@ -2,6 +2,7 @@ package com.backpackmod.client;
 
 import com.backpackmod.BackpackFilterPayloads;
 import com.backpackmod.BackpackMod;
+import com.backpackmod.ClaimPayloads;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
 import com.backpackmod.ShopPayloads;
@@ -74,6 +75,16 @@ public class BackpackClient implements ClientModInitializer {
                         ts.updateData(payload);
                     } else if (payload.openScreen() && !payload.closeScreen()) {
                         mc.gui.setScreen(new PixelTradeScreen(payload));
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(ClaimPayloads.SyncClaimPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelClaimScreen cs) {
+                        cs.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelClaimScreen(payload));
                     }
                 }));
 

@@ -126,6 +126,7 @@ public class PixelFlattenerItem extends Item {
 
         BlockPos pos1 = stack.get(ModRegistry.FLATTENER_POS);
         if (pos1 == null) {
+            if (!ClaimManager.canModify(sp, sl, pos)) return InteractionResult.FAIL;
             stack.set(ModRegistry.FLATTENER_POS, pos.immutable());
             sl.sendParticles(ParticleTypes.END_ROD, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5,
                     12, 0.25, 0.25, 0.25, 0.02);
@@ -157,7 +158,8 @@ public class PixelFlattenerItem extends Item {
                     BlockPos bp = new BlockPos(x, y, z);
                     BlockState st = sl.getBlockState(bp);
                     if (st.isAir() || !st.getFluidState().isEmpty()) continue;
-                    if (st.getDestroySpeed(sl, bp) < 0 || st.hasBlockEntity() || st.is(ModRegistry.PIXEL_WAYSTONE_BLOCK)) {
+                    if (st.getDestroySpeed(sl, bp) < 0 || st.hasBlockEntity() || st.is(ModRegistry.PIXEL_WAYSTONE_BLOCK)
+                            || !ClaimManager.canModify(sp, sl, bp)) {
                         skippedProtected++;
                         continue;
                     }

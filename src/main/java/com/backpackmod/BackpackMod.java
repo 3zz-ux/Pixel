@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -20,7 +21,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BoneMealItem;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.FireChargeItem;
+import net.minecraft.world.item.FlintAndSteelItem;
+import net.minecraft.world.item.HangingEntityItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SpawnEggItem;
 
 public class BackpackMod implements ModInitializer {
     public static final String MOD_ID = "backpackmod";
@@ -43,6 +53,8 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(ShopPayloads.ShopActionPayload.TYPE, ShopPayloads.ShopActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(TradePayloads.SyncTradePayload.TYPE, TradePayloads.SyncTradePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(TradePayloads.TradeActionPayload.TYPE, TradePayloads.TradeActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ClaimPayloads.SyncClaimPayload.TYPE, ClaimPayloads.SyncClaimPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ClaimPayloads.ClaimActionPayload.TYPE, ClaimPayloads.ClaimActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -56,15 +68,19 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> PixelShopManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(TradePayloads.TradeActionPayload.TYPE,
                 (payload, ctx) -> TradeManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(ClaimPayloads.ClaimActionPayload.TYPE,
+                (payload, ctx) -> ClaimManager.handleAction(ctx.player(), payload));
 
-        // World persistence lifecycle for Waystones & Pixel Shop/Market
+        // World persistence lifecycle for Waystones, Pixel Shop/Market, & Land Claims
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             WaystoneManager.loadForServer(server);
             PixelShopManager.loadForServer(server);
+            ClaimManager.loadForServer(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             WaystoneManager.save();
             PixelShopManager.save();
+            ClaimManager.save();
             SitHandler.cleanupAll(server);
             TradeManager.clearAll();
         });
@@ -83,9 +99,37 @@ public class BackpackMod implements ModInitializer {
             HomeTeleport.clearCooldown(uuid);
             WaystoneManager.clearPlayerState(uuid);
             PixelShopManager.clearPlayerState(uuid);
+            ClaimManager.clearPlayerState(uuid);
             PixelFlattenerItem.clearPlayerState(uuid);
             TradeManager.cancelForPlayer(sp);
             SitHandler.cleanupPlayer(sp);
+        });
+
+        // Pixel Land Claim protection callbacks (registered before interactive handlers)
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) ->
+                level.isClientSide() || ClaimManager.canModify(player, level, pos));
+
+        UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
+            if (level.isClientSide() || player == null || hitResult == null) return InteractionResult.PASS;
+            ItemStack held = player.getItemInHand(hand);
+            if (held.is(ModRegistry.PIXEL_LAND_CLAIM)) return InteractionResult.PASS;
+            var hitPos = hitResult.getBlockPos();
+            var state = level.getBlockState(hitPos);
+            if (!ClaimManager.canInteract(player, level, hitPos, state)) {
+                return InteractionResult.FAIL;
+            }
+            if (!held.isEmpty() && isBlockModifyingItem(held)) {
+                var placePos = hitPos.relative(hitResult.getDirection());
+                if (!ClaimManager.canModify(player, level, placePos)) {
+                    return InteractionResult.FAIL;
+                }
+            }
+            return InteractionResult.PASS;
+        });
+
+        AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
+            if (level.isClientSide()) return InteractionResult.PASS;
+            return ClaimManager.canAttackEntity(player, entity) ? InteractionResult.PASS : InteractionResult.FAIL;
         });
 
         PlayerBlockBreakEvents.BEFORE.register(BreakActions::before);
@@ -138,6 +182,7 @@ public class BackpackMod implements ModInitializer {
             int t = server.getTickCount();
             TradeManager.tick(server);
             SitHandler.tick(server);
+            ClaimManager.tick(server);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 BackpackLogic.tickAutoRefill(p);
                 BackpackLogic.tickMagnet(p); // every tick so drops never slip past magnet!
@@ -147,6 +192,13 @@ public class BackpackMod implements ModInitializer {
         });
 
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof Monster monster
+                    && !monster.isPersistenceRequired()
+                    && !monster.hasCustomName()
+                    && ClaimManager.isNoMobSpawnAt(level, monster.blockPosition())) {
+                monster.discard();
+                return;
+            }
             int mult = ModConfig.get().xpMultiplier;
             if (mult > 1 && entity instanceof ExperienceOrb orb && !orb.hasAttached(ModRegistry.XP_MARK)) {
                 orb.setAttached(ModRegistry.XP_MARK, true);
@@ -161,6 +213,7 @@ public class BackpackMod implements ModInitializer {
             for (var item : ModRegistry.HAMMERS) out.accept(item);
             for (var item : ModRegistry.EXCAVATORS) out.accept(item);
             out.accept(ModRegistry.PIXEL_FLATTENER);
+            out.accept(ModRegistry.PIXEL_LAND_CLAIM);
             out.accept(ModRegistry.GOLD_COIN);
             out.accept(ModRegistry.PIXEL_SHOP);
             out.accept(ModRegistry.PIXEL_SHOP_EDITOR);
@@ -178,5 +231,16 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
         });
+    }
+
+    private static boolean isBlockModifyingItem(ItemStack stack) {
+        var item = stack.getItem();
+        return item instanceof BlockItem
+                || item instanceof BucketItem
+                || item instanceof FlintAndSteelItem
+                || item instanceof FireChargeItem
+                || item instanceof BoneMealItem
+                || item instanceof SpawnEggItem
+                || item instanceof HangingEntityItem;
     }
 }

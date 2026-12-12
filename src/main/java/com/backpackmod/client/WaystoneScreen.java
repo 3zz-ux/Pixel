@@ -234,18 +234,23 @@ public class WaystoneScreen extends Screen {
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
 
+        // Top-right Close button matching all Pixel GUIs
+        addRenderableWidget(Button.builder(Component.literal("✕").withStyle(ChatFormatting.RED), b -> onClose())
+                .bounds(x + PANEL_W - 22, y + 5, 16, 16)
+                .build());
+
         if (this.mode == Mode.BROWSE) {
             addRenderableWidget(Button.builder(
                             Component.translatable("gui.backpackmod.waystone_add_btn")
                                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
                             b -> enterAddMode())
-                    .bounds(x + PANEL_W - 116, y + 26, 104, 18)
+                    .bounds(x + PANEL_W - 116, y + 31, 104, 18)
                     .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.waystone_add_tooltip")))
                     .build());
         } else {
             // Dedicated Name-Before-Save or Rename input bar
             this.nameBox = addRenderableWidget(new EditBox(
-                    this.font, x + 12, y + 36, 178, 18,
+                    this.font, x + 12, y + 41, 178, 18,
                     Component.translatable("gui.backpackmod.waystone_name_hint")));
             this.nameBox.setMaxLength(32);
             this.nameBox.setHint(Component.translatable("gui.backpackmod.waystone_name_hint")
@@ -265,17 +270,17 @@ public class WaystoneScreen extends Screen {
             ).withStyle(this.mode == Mode.RENAME ? ChatFormatting.YELLOW : ChatFormatting.GREEN, ChatFormatting.BOLD);
 
             addRenderableWidget(Button.builder(confirmLabel, b -> submitInput())
-                    .bounds(x + 194, y + 36, 66, 18)
+                    .bounds(x + 194, y + 41, 66, 18)
                     .build());
 
             addRenderableWidget(Button.builder(
                             Component.translatable("gui.backpackmod.shop_cancel_btn").withStyle(ChatFormatting.GRAY),
                             b -> exitInputMode())
-                    .bounds(x + 264, y + 36, 52, 18)
+                    .bounds(x + 264, y + 41, 52, 18)
                     .build());
         }
 
-        int listTop = (this.mode == Mode.BROWSE) ? (y + 54) : (y + 68);
+        int listTop = (this.mode == Mode.BROWSE) ? (y + 56) : (y + 70);
         int maxPage = Math.max(0, (entries.size() - 1) / PER_PAGE);
         if (page > maxPage) page = maxPage;
         int start = page * PER_PAGE;
@@ -346,27 +351,21 @@ public class WaystoneScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        g.fill(0, 0, this.width, this.height, PixelUiTheme.COL_BACKDROP);
+
         if (this.mode == Mode.PLACE_NAME) {
             int mx = (this.width - MODAL_W) / 2;
             int my = (this.height - MODAL_H) / 2;
 
-            // Dim backdrop + crisp beveled naming modal
-            g.fill(0, 0, this.width, this.height, 0x88000000);
-            g.fill(mx, my, mx + MODAL_W, my + MODAL_H, 0xFF000000);
-            g.fill(mx + 1, my + 1, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFFC6C6C6);
-            g.fill(mx + 1, my + 1, mx + MODAL_W - 2, my + 3, 0xFFFFFFFF);
-            g.fill(mx + 1, my + 1, mx + 3, my + MODAL_H - 2, 0xFFFFFFFF);
-            g.fill(mx + 2, my + MODAL_H - 3, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFF555555);
-            g.fill(mx + MODAL_W - 3, my + 2, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFF555555);
+            PixelUiTheme.drawWindow(g, mx, my, MODAL_W, MODAL_H, 26);
+            PixelUiTheme.drawHeaderTitle(g, this.font,
+                    new ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM),
+                    Component.translatable("gui.backpackmod.waystone_place_title"), mx, my);
 
-            // Header bar with amethyst accent
-            g.fill(mx + 6, my + 6, mx + MODAL_W - 6, my + 26, 0xFF2B2440);
-            g.item(new ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM), mx + 10, my + 8);
-            g.text(this.font, Component.translatable("gui.backpackmod.waystone_place_title"), mx + 30, my + 12, 0xFFE6C8FF);
-
-            g.text(this.font, Component.translatable("gui.backpackmod.waystone_place_prompt"), mx + 16, my + 33, 0xFF2B2B2B, false);
+            g.text(this.font, Component.translatable("gui.backpackmod.waystone_place_prompt"),
+                    mx + 16, my + 33, PixelUiTheme.COL_TEXT_PRIMARY, false);
             if (this.errorMessage != null) {
-                g.text(this.font, this.errorMessage, mx + 16, my + 70, 0xFFC62828, false);
+                g.text(this.font, this.errorMessage, mx + 16, my + 70, PixelUiTheme.COL_TEXT_DANGER, false);
             }
             return;
         }
@@ -374,40 +373,31 @@ public class WaystoneScreen extends Screen {
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
 
-        // Outer beveled panel
-        g.fill(x, y, x + PANEL_W, y + PANEL_H, 0xFF000000);
-        g.fill(x + 1, y + 1, x + PANEL_W - 1, y + PANEL_H - 1, 0xFFC6C6C6);
-        g.fill(x + 1, y + 1, x + PANEL_W - 2, y + 3, 0xFFFFFFFF);
-        g.fill(x + 1, y + 1, x + 3, y + PANEL_H - 2, 0xFFFFFFFF);
-        g.fill(x + 2, y + PANEL_H - 3, x + PANEL_W - 1, y + PANEL_H - 1, 0xFF555555);
-        g.fill(x + PANEL_W - 3, y + 2, x + PANEL_W - 1, y + PANEL_H - 1, 0xFF555555);
-
-        // Header icon & title
-        g.item(new ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM), x + 10, y + 5);
-        g.text(this.font, this.title, x + 30, y + 9, 0xFF2B2B2B, false);
+        PixelUiTheme.drawWindow(g, x, y, PANEL_W, PANEL_H, 26);
+        PixelUiTheme.drawHeaderTitle(g, this.font, new ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM), this.title, x, y);
 
         if (this.mode == Mode.BROWSE) {
             g.text(this.font, Component.translatable("gui.backpackmod.waystone_browse_hint"),
-                    x + 12, y + 31, 0xFF4A4A4A, false);
+                    x + 12, y + 36, PixelUiTheme.COL_TEXT_MUTED, false);
         } else {
-            // Highlighted naming banner
-            int bannerBorder = (this.mode == Mode.RENAME) ? 0xFFD4A017 : 0xFF2E9AFE;
-            g.fill(x + 9, y + 22, x + PANEL_W - 9, y + 63, bannerBorder);
-            g.fill(x + 10, y + 23, x + PANEL_W - 10, y + 62, 0xFF3A3A3A);
+            int bannerBorder = (this.mode == Mode.RENAME) ? PixelUiTheme.COL_GOLD : PixelUiTheme.COL_CYAN;
+            PixelUiTheme.drawCard(g, x + 9, y + 29, PANEL_W - 18, 38, PixelUiTheme.COL_CARD_ALT, bannerBorder);
 
             Component prompt = (this.mode == Mode.RENAME)
                     ? Component.translatable("gui.backpackmod.waystone_rename_prompt", truncate(renamingOldName, 18))
                     : Component.translatable("gui.backpackmod.waystone_add_prompt");
-            g.text(this.font, prompt, x + 14, y + 25, 0xFFFFE082, false);
+            g.text(this.font, prompt, x + 14, y + 31, PixelUiTheme.COL_TEXT_GOLD, true);
 
             if (this.errorMessage != null) {
-                g.text(this.font, this.errorMessage, x + 14, y + 55, 0xFFFF6B6B, false);
+                g.text(this.font, this.errorMessage, x + 14, y + 60, PixelUiTheme.COL_TEXT_DANGER, false);
             }
         }
 
-        int listTop = (this.mode == Mode.BROWSE) ? (y + 54) : (y + 68);
+        int listTop = (this.mode == Mode.BROWSE) ? (y + 56) : (y + 70);
         if (entries.isEmpty()) {
-            g.text(this.font, Component.translatable("gui.backpackmod.waystone_empty"), x + 18, listTop + 44, 0xFF505050, false);
+            PixelUiTheme.drawCard(g, x + 10, listTop + 8, PANEL_W - 20, 74, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CARD_BORDER);
+            g.centeredText(this.font, Component.translatable("gui.backpackmod.waystone_empty"),
+                    x + PANEL_W / 2, listTop + 40, PixelUiTheme.COL_TEXT_MUTED);
         } else {
             int start = page * PER_PAGE;
             int end = Math.min(entries.size(), start + PER_PAGE);
@@ -417,25 +407,30 @@ public class WaystoneScreen extends Screen {
                 WaystoneEntry entry = entries.get(i);
                 boolean isTarget = (this.mode == Mode.RENAME && entry.id().equals(this.renamingId));
 
-                g.fill(x + 10, ry, x + PANEL_W - 10, ry + 33, isTarget ? 0xFFFFD54F : 0xFF373737);
-                g.fill(x + 11, ry + 1, x + PANEL_W - 11, ry + 32, isTarget ? 0xFF6B6348 : 0xFF8B8B8B);
-                g.fill(x + 14, ry + 6, x + 34, ry + 26, 0xFF505050);
+                int cardBorder = isTarget ? PixelUiTheme.COL_GOLD : PixelUiTheme.COL_CARD_BORDER;
+                int cardFill = isTarget ? PixelUiTheme.COL_CARD_ALT : PixelUiTheme.COL_CARD;
+                PixelUiTheme.drawCard(g, x + 10, ry, PANEL_W - 20, 33, cardFill, cardBorder);
+                // Left dimension accent pip
+                int dimColor = dimensionColor(entry.dimension());
+                g.fill(x + 11, ry + 1, x + 14, ry + 32, dimColor);
 
+                // Recessed icon slot
+                PixelUiTheme.drawSlot(g, x + 17, ry + 7);
                 ItemStack icon = new ItemStack(entry.blockBound() ? ModRegistry.PIXEL_WAYSTONE_ITEM : ModRegistry.PIXEL_RETURN_STONE);
-                g.item(icon, x + 16, ry + 8);
+                g.item(icon, x + 18, ry + 8);
 
                 String titleText = truncate(entry.name(), 18);
-                g.text(this.font, titleText, x + 39, ry + 6, 0xFFFFFFFF);
+                g.text(this.font, titleText, x + 40, ry + 6, PixelUiTheme.COL_TEXT_PRIMARY, true);
 
-                int dimColor = dimensionColor(entry.dimension());
                 String coords = shortDim(entry.dimension()) + "  " + Math.round(entry.x()) + ", " + Math.round(entry.y()) + ", " + Math.round(entry.z());
-                g.text(this.font, coords, x + 39, ry + 18, dimColor);
+                g.text(this.font, coords, x + 40, ry + 19, dimColor, false);
             }
         }
 
+        PixelUiTheme.drawDivider(g, x + 10, y + PANEL_H - 30, PANEL_W - 20);
         int maxPage = Math.max(0, (entries.size() - 1) / PER_PAGE);
         Component footer = Component.translatable("gui.backpackmod.shop_page", page + 1, maxPage + 1);
-        g.text(this.font, footer, x + 12, y + PANEL_H - 20, 0xFF404040, false);
+        g.text(this.font, footer, x + 12, y + PANEL_H - 20, PixelUiTheme.COL_TEXT_MUTED, false);
     }
 
     private static String truncate(String s, int max) {

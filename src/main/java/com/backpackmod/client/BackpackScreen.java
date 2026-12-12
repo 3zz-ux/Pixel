@@ -394,37 +394,40 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     }
 
     @Override
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        g.text(this.font, this.title, this.titleLabelX, this.titleLabelY, PixelUiTheme.COL_TEXT_GOLD, true);
+        g.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, PixelUiTheme.COL_TEXT_MUTED, false);
+    }
+
+    @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         int x = leftPos, y = topPos, w = imageWidth, h = imageHeight;
 
-        drawBevelPanel(g, x, y, w, h);
+        PixelUiTheme.drawWindow(g, x, y, w, h, 17);
 
         int toolbarH = (BTN_H + BTN_GAP) * 10 + 14;
-        drawBevelPanel(g, x + w + 1, y + 4, TOOLBAR_W, toolbarH);
+        PixelUiTheme.drawSubPanel(g, x + w + 2, y + 4, TOOLBAR_W, toolbarH);
 
         if (this.filterPanelOpen) {
             int fx = x - FILTER_PANEL_W - 2;
             int fy = y + 4;
-            drawBevelPanel(g, fx, fy, FILTER_PANEL_W, FILTER_PANEL_H);
-            g.text(this.font, Component.translatable("gui.backpackmod.filter_title"), fx + 7, fy + 7, 0xFF2B2B2B, false);
+            PixelUiTheme.drawSubPanel(g, fx, fy, FILTER_PANEL_W, FILTER_PANEL_H);
+            g.text(this.font, Component.translatable("gui.backpackmod.filter_title"),
+                    fx + 7, fy + 7, PixelUiTheme.COL_TEXT_GOLD, true);
         }
 
         if (this.trashMode) {
             int barX = x + (w - TRASH_BAR_W) / 2;
             int barY = y + h + 3;
-            drawBevelPanel(g, barX, barY, TRASH_BAR_W, TRASH_BAR_H);
+            PixelUiTheme.drawSubPanel(g, barX, barY, TRASH_BAR_W, TRASH_BAR_H);
             // Red warning border glow around backpack grid area so player clearly knows Trash Mode is ON
-            g.fill(x + 4, y + 16, x + w - 4, y + 17, 0xFFD32F2F);
+            g.fill(x + 2, y + 17, x + w - 2, y + 19, PixelUiTheme.COL_CRIMSON);
         }
 
         for (Slot s : menu.slots) {
             int sx = x + s.x - 1;
             int sy = y + s.y - 1;
-            g.fill(sx, sy, sx + 18, sy + 1, 0xFF373737);
-            g.fill(sx, sy, sx + 1, sy + 18, 0xFF373737);
-            g.fill(sx + 1, sy + 17, sx + 18, sy + 18, 0xFFFFFFFF);
-            g.fill(sx + 17, sy + 1, sx + 18, sy + 18, 0xFFFFFFFF);
-            g.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF8B8B8B);
+            PixelUiTheme.drawSlot(g, sx, sy);
         }
     }
 
@@ -447,7 +450,7 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
                     if (!st.isEmpty()) {
                         g.item(st, sx + 1, sy + 1);
                         // Subtle red corner dot indicating "ignored by magnet"
-                        g.fill(sx + 13, sy + 2, sx + 16, sy + 5, 0xFFE53935);
+                        g.fill(sx + 13, sy + 2, sx + 16, sy + 5, PixelUiTheme.COL_CRIMSON);
                     }
                 }
             }
@@ -460,14 +463,5 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
             if (item != null && item != Items.AIR) return new ItemStack(item);
         } catch (Exception ignored) {}
         return ItemStack.EMPTY;
-    }
-
-    private static void drawBevelPanel(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, 0xFF000000);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFC6C6C6);
-        g.fill(x + 1, y + 1, x + w - 2, y + 3, 0xFFFFFFFF);
-        g.fill(x + 1, y + 1, x + 3, y + h - 2, 0xFFFFFFFF);
-        g.fill(x + 2, y + h - 3, x + w - 1, y + h - 1, 0xFF555555);
-        g.fill(x + w - 3, y + 2, x + w - 1, y + h - 1, 0xFF555555);
     }
 }

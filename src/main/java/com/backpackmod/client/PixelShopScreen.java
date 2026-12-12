@@ -110,24 +110,28 @@ public class PixelShopScreen extends Screen {
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
 
+        // Close button matching all Pixel screens
+        addRenderableWidget(Button.builder(Component.literal("✕").withStyle(ChatFormatting.RED), b -> onClose())
+                .bounds(x + PANEL_W - 22, y + 5, 16, 16).build());
+
         // 3 Top Tabs
         addRenderableWidget(Button.builder(
                         Component.translatable("gui.backpackmod.shop_buy_tab")
                                 .withStyle(tab == 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY, ChatFormatting.BOLD),
                         b -> { tab = 0; page = 0; rebuildShopButtons(); })
-                .bounds(x + 10, y + 26, 92, 18).build());
+                .bounds(x + 10, y + 30, 92, 18).build());
 
         addRenderableWidget(Button.builder(
                         Component.translatable("gui.backpackmod.shop_players_tab", playerListings.size())
                                 .withStyle(tab == 1 ? ChatFormatting.AQUA : ChatFormatting.GRAY, ChatFormatting.BOLD),
                         b -> { tab = 1; page = 0; rebuildShopButtons(); })
-                .bounds(x + 106, y + 26, 106, 18).build());
+                .bounds(x + 106, y + 30, 106, 18).build());
 
         addRenderableWidget(Button.builder(
                         Component.translatable("gui.backpackmod.shop_list_tab")
                                 .withStyle(tab == 2 ? ChatFormatting.GREEN : ChatFormatting.GRAY, ChatFormatting.BOLD),
                         b -> { tab = 2; page = 0; rebuildShopButtons(); })
-                .bounds(x + 216, y + 26, 102, 18).build());
+                .bounds(x + 216, y + 30, 102, 18).build());
 
         // Claim pending offline coins button (visible on any tab if > 0)
         if (pendingCoins > 0) {
@@ -174,7 +178,7 @@ public class PixelShopScreen extends Screen {
             int col = local % 2;
             int row = local / 2;
             int rx = x + 10 + col * 156;
-            int ry = y + 50 + row * 40;
+            int ry = y + 54 + row * 40;
 
             ShopPayloads.ServerOffer offer = serverOffers.get(i);
             int buyW = canEditShop ? 40 : 50;
@@ -214,7 +218,7 @@ public class PixelShopScreen extends Screen {
             int col = local % 2;
             int row = local / 2;
             int rx = x + 10 + col * 156;
-            int ry = y + 50 + row * 40;
+            int ry = y + 54 + row * 40;
 
             ShopPayloads.PlayerListing listing = playerListings.get(i);
             boolean isMine = listing.sellerUuid().equals(playerUuid);
@@ -335,25 +339,19 @@ public class PixelShopScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        g.fill(0, 0, this.width, this.height, PixelUiTheme.COL_BACKDROP);
+
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
 
-        // Outer beveled Minecraft container frame
-        g.fill(x, y, x + PANEL_W, y + PANEL_H, 0xFF000000);
-        g.fill(x + 1, y + 1, x + PANEL_W - 1, y + PANEL_H - 1, 0xFFC6C6C6);
-        g.fill(x + 1, y + 1, x + PANEL_W - 2, y + 3, 0xFFFFFFFF);
-        g.fill(x + 1, y + 1, x + 3, y + PANEL_H - 2, 0xFFFFFFFF);
-        g.fill(x + 2, y + PANEL_H - 3, x + PANEL_W - 1, y + PANEL_H - 1, 0xFF555555);
-        g.fill(x + PANEL_W - 3, y + 2, x + PANEL_W - 1, y + PANEL_H - 1, 0xFF555555);
+        PixelUiTheme.drawWindow(g, x, y, PANEL_W, PANEL_H, 26);
+        PixelUiTheme.drawHeaderTitle(g, this.font, new ItemStack(ModRegistry.PIXEL_SHOP), this.title, x, y);
+        PixelUiTheme.drawCoinPill(g, this.font, coinBalance, x + PANEL_W - 28, y + 5);
 
-        // Title & Coin Balance
-        g.text(this.font, this.title, x + 12, y + 9, 0xFF2B2B2B, false);
-        int coinBoxX = x + PANEL_W - 102;
-        int coinBoxY = y + 5;
-        g.fill(coinBoxX, coinBoxY, coinBoxX + 92, coinBoxY + 18, 0xFF2B2B2B);
-        g.fill(coinBoxX + 1, coinBoxY + 1, coinBoxX + 91, coinBoxY + 17, 0xFF424242);
-        g.item(new ItemStack(ModRegistry.GOLD_COIN), coinBoxX + 2, coinBoxY + 1);
-        g.text(this.font, String.valueOf(coinBalance), coinBoxX + 22, coinBoxY + 5, 0xFFFFD54F);
+        // Glowing active tab accent underline
+        if (tab == 0) PixelUiTheme.drawActiveTabAccent(g, x + 10, y + 30, 92, 18, PixelUiTheme.COL_GOLD);
+        else if (tab == 1) PixelUiTheme.drawActiveTabAccent(g, x + 106, y + 30, 106, 18, PixelUiTheme.COL_CYAN);
+        else PixelUiTheme.drawActiveTabAccent(g, x + 216, y + 30, 102, 18, PixelUiTheme.COL_EMERALD);
 
         if (tab == 0 && !(editMode && canEditShop)) {
             drawServerOffers(g, x, y);
@@ -381,10 +379,10 @@ public class PixelShopScreen extends Screen {
                     int sx = gridX + col * 20;
                     int sy = gridY + displayRow * 20;
                     if (slot == selectedInvSlot) {
-                        g.fill(sx - 1, sy - 1, sx + 19, sy, 0xFFFFD54F);
-                        g.fill(sx - 1, sy + 18, sx + 19, sy + 19, 0xFFFFD54F);
-                        g.fill(sx - 1, sy - 1, sx, sy + 19, 0xFFFFD54F);
-                        g.fill(sx + 18, sy - 1, sx + 19, sy + 19, 0xFFFFD54F);
+                        g.fill(sx - 1, sy - 1, sx + 19, sy, PixelUiTheme.COL_GOLD);
+                        g.fill(sx - 1, sy + 18, sx + 19, sy + 19, PixelUiTheme.COL_GOLD);
+                        g.fill(sx - 1, sy - 1, sx, sy + 19, PixelUiTheme.COL_GOLD);
+                        g.fill(sx + 18, sy - 1, sx + 19, sy + 19, PixelUiTheme.COL_GOLD);
                     }
                     ItemStack st = inv.getItem(slot);
                     if (!st.isEmpty()) {
@@ -402,7 +400,9 @@ public class PixelShopScreen extends Screen {
 
     private void drawServerOffers(GuiGraphicsExtractor g, int x, int y) {
         if (serverOffers.isEmpty()) {
-            g.text(this.font, Component.translatable("gui.backpackmod.shop_empty_server"), x + 16, y + 110, 0xFF505050, false);
+            PixelUiTheme.drawCard(g, x + 10, y + 66, PANEL_W - 20, 74, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CARD_BORDER);
+            g.centeredText(this.font, Component.translatable("gui.backpackmod.shop_empty_server"),
+                    x + PANEL_W / 2, y + 98, PixelUiTheme.COL_TEXT_MUTED);
         } else {
             int start = page * PER_PAGE;
             int end = Math.min(serverOffers.size(), start + PER_PAGE);
@@ -411,30 +411,32 @@ public class PixelShopScreen extends Screen {
                 int col = local % 2;
                 int row = local / 2;
                 int rx = x + 10 + col * 156;
-                int ry = y + 50 + row * 40;
+                int ry = y + 54 + row * 40;
 
-                g.fill(rx, ry, rx + 152, ry + 36, 0xFF373737);
-                g.fill(rx + 1, ry + 1, rx + 151, ry + 35, 0xFF8B8B8B);
-                g.fill(rx + 4, ry + 8, rx + 24, ry + 28, 0xFF505050);
+                PixelUiTheme.drawCard(g, rx, ry, 152, 36, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CARD_BORDER);
+                PixelUiTheme.drawSlot(g, rx + 5, ry + 9);
 
                 ShopPayloads.ServerOffer offer = serverOffers.get(i);
                 g.item(offer.stack(), rx + 6, ry + 10);
 
                 String name = truncate(offer.stack().getHoverName().getString(), 10);
-                g.text(this.font, name, rx + 27, ry + 7, 0xFFFFFFFF);
-                g.text(this.font, "x" + offer.stack().getCount(), rx + 27, ry + 20, 0xFFE0E0E0);
+                g.text(this.font, name, rx + 27, ry + 7, PixelUiTheme.COL_TEXT_PRIMARY, true);
+                g.text(this.font, "x" + offer.stack().getCount(), rx + 27, ry + 20, PixelUiTheme.COL_TEXT_GOLD, false);
             }
         }
+        PixelUiTheme.drawDivider(g, x + 10, y + PANEL_H - 30, PANEL_W - 20);
         int maxPage = Math.max(0, (serverOffers.size() - 1) / PER_PAGE);
         if (pendingCoins <= 0) {
             g.text(this.font, Component.translatable("gui.backpackmod.shop_page", page + 1, maxPage + 1),
-                    x + 12, y + PANEL_H - 20, 0xFF404040, false);
+                    x + 12, y + PANEL_H - 20, PixelUiTheme.COL_TEXT_MUTED, false);
         }
     }
 
     private void drawPlayerListings(GuiGraphicsExtractor g, int x, int y) {
         if (playerListings.isEmpty()) {
-            g.text(this.font, Component.translatable("gui.backpackmod.shop_empty_players"), x + 16, y + 110, 0xFF505050, false);
+            PixelUiTheme.drawCard(g, x + 10, y + 66, PANEL_W - 20, 74, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CARD_BORDER);
+            g.centeredText(this.font, Component.translatable("gui.backpackmod.shop_empty_players"),
+                    x + PANEL_W / 2, y + 98, PixelUiTheme.COL_TEXT_MUTED);
         } else {
             int start = page * PER_PAGE;
             int end = Math.min(playerListings.size(), start + PER_PAGE);
@@ -443,44 +445,43 @@ public class PixelShopScreen extends Screen {
                 int col = local % 2;
                 int row = local / 2;
                 int rx = x + 10 + col * 156;
-                int ry = y + 50 + row * 40;
+                int ry = y + 54 + row * 40;
 
-                g.fill(rx, ry, rx + 152, ry + 36, 0xFF373737);
-                g.fill(rx + 1, ry + 1, rx + 151, ry + 35, 0xFF7D8590);
-                g.fill(rx + 4, ry + 8, rx + 24, ry + 28, 0xFF454C54);
+                PixelUiTheme.drawCard(g, rx, ry, 152, 36, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CYAN_DIM);
+                PixelUiTheme.drawSlot(g, rx + 5, ry + 9);
 
                 ShopPayloads.PlayerListing listing = playerListings.get(i);
                 g.item(listing.stack(), rx + 6, ry + 10);
 
                 String name = truncate(listing.stack().getHoverName().getString(), 10);
-                g.text(this.font, name + " x" + listing.stack().getCount(), rx + 27, ry + 7, 0xFFFFFFFF);
-                g.text(this.font, truncate(listing.sellerName(), 11), rx + 27, ry + 20, 0xFFB2EBF2);
+                g.text(this.font, name + " x" + listing.stack().getCount(), rx + 27, ry + 7, PixelUiTheme.COL_TEXT_PRIMARY, true);
+                g.text(this.font, truncate(listing.sellerName(), 11), rx + 27, ry + 20, PixelUiTheme.COL_TEXT_CYAN, false);
             }
         }
+        PixelUiTheme.drawDivider(g, x + 10, y + PANEL_H - 30, PANEL_W - 20);
         int maxPage = Math.max(0, (playerListings.size() - 1) / PER_PAGE);
         if (pendingCoins <= 0) {
             g.text(this.font, Component.translatable("gui.backpackmod.shop_page", page + 1, maxPage + 1),
-                    x + 12, y + PANEL_H - 20, 0xFF404040, false);
+                    x + 12, y + PANEL_H - 20, PixelUiTheme.COL_TEXT_MUTED, false);
         }
     }
 
     private void drawInventoryPickerPanel(GuiGraphicsExtractor g, int x, int y, boolean creativeAdd) {
         Component header = Component.translatable(
                 creativeAdd ? "gui.backpackmod.shop_admin_pick_hint" : "gui.backpackmod.shop_list_pick_hint");
-        g.text(this.font, header, x + 14, y + 52, 0xFF2B2B2B, false);
+        g.text(this.font, header, x + 14, y + 54, PixelUiTheme.COL_TEXT_CYAN, false);
 
         // Selected item preview card on right
         int formX = x + 206;
-        g.fill(formX, y + 66, formX + 108, y + 88, 0xFF373737);
-        g.fill(formX + 1, y + 67, formX + 107, y + 87, 0xFF707070);
+        PixelUiTheme.drawCard(g, formX, y + 66, 108, 22, PixelUiTheme.COL_CARD, PixelUiTheme.COL_GOLD_DIM);
         ItemStack sel = getSelectedPlayerStack();
         String selName = sel.isEmpty()
                 ? Component.translatable("gui.backpackmod.shop_none_selected").getString()
                 : truncate(sel.getHoverName().getString(), 11);
-        g.text(this.font, selName, formX + 24, y + 73, 0xFFFFFFFF);
+        g.text(this.font, selName, formX + 24, y + 73, PixelUiTheme.COL_TEXT_PRIMARY, true);
 
-        g.text(this.font, Component.translatable("gui.backpackmod.shop_qty_label"), formX, y + 95, 0xFF2B2B2B, false);
-        g.text(this.font, Component.translatable("gui.backpackmod.shop_price_label"), formX, y + 129, 0xFF2B2B2B, false);
+        g.text(this.font, Component.translatable("gui.backpackmod.shop_qty_label"), formX, y + 95, PixelUiTheme.COL_TEXT_GOLD, false);
+        g.text(this.font, Component.translatable("gui.backpackmod.shop_price_label"), formX, y + 129, PixelUiTheme.COL_TEXT_GOLD, false);
     }
 
     private static String truncate(String s, int max) {

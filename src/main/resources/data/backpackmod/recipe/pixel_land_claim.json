@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "GCG",
+    "IPI",
+    " G "
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "C": "minecraft:compass",
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:paper"
+  },
+  "result": {
+    "count": 1,
+    "id": "backpackmod:pixel_land_claim"
+  }
+}

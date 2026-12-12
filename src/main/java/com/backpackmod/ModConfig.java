@@ -35,6 +35,11 @@ public final class ModConfig {
     public int homeTeleportCooldownSeconds = 10;
     public int maxWaystonesPerPlayer = 32;
     public int maxFlattenerBlocks = 4096;
+    public int claimUnlockCost = 5;
+    public int claimUpgradeNoEntryCost = 15;
+    public int claimUpgradeCropBoostCost = 15;
+    public int claimUpgradeHealingCost = 20;
+    public int claimUpgradeNoMobCost = 25;
 
     public static ModConfig get() {
         return instance;
@@ -101,6 +106,11 @@ public final class ModConfig {
         homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 300);
         maxWaystonesPerPlayer = clamp(maxWaystonesPerPlayer, 1, 128);
         maxFlattenerBlocks = clamp(maxFlattenerBlocks, 64, 16384);
+        claimUnlockCost = clamp(claimUnlockCost, 0, 1000);
+        claimUpgradeNoEntryCost = clamp(claimUpgradeNoEntryCost, 0, 1000);
+        claimUpgradeCropBoostCost = clamp(claimUpgradeCropBoostCost, 0, 1000);
+        claimUpgradeHealingCost = clamp(claimUpgradeHealingCost, 0, 1000);
+        claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 1000);
     }
 
     public static List<String> keys() {
@@ -119,7 +129,12 @@ public final class ModConfig {
                 "hoeHarvestRadius",
                 "homeTeleportCooldownSeconds",
                 "maxWaystonesPerPlayer",
-                "maxFlattenerBlocks"
+                "maxFlattenerBlocks",
+                "claimUnlockCost",
+                "claimUpgradeNoEntryCost",
+                "claimUpgradeCropBoostCost",
+                "claimUpgradeHealingCost",
+                "claimUpgradeNoMobCost"
         );
     }
 
@@ -140,6 +155,11 @@ public final class ModConfig {
         map.put("homeTeleportCooldownSeconds", homeTeleportCooldownSeconds);
         map.put("maxWaystonesPerPlayer", maxWaystonesPerPlayer);
         map.put("maxFlattenerBlocks", maxFlattenerBlocks);
+        map.put("claimUnlockCost", claimUnlockCost);
+        map.put("claimUpgradeNoEntryCost", claimUpgradeNoEntryCost);
+        map.put("claimUpgradeCropBoostCost", claimUpgradeCropBoostCost);
+        map.put("claimUpgradeHealingCost", claimUpgradeHealingCost);
+        map.put("claimUpgradeNoMobCost", claimUpgradeNoMobCost);
         return map;
     }
 
@@ -165,6 +185,11 @@ public final class ModConfig {
                 case "hometeleportcooldownseconds" -> homeTeleportCooldownSeconds = Integer.parseInt(v);
                 case "maxwaystonesperplayer" -> maxWaystonesPerPlayer = Integer.parseInt(v);
                 case "maxflattenerblocks" -> maxFlattenerBlocks = Integer.parseInt(v);
+                case "claimunlockcost" -> claimUnlockCost = Integer.parseInt(v);
+                case "claimupgradenoentrycost" -> claimUpgradeNoEntryCost = Integer.parseInt(v);
+                case "claimupgradecropboostcost" -> claimUpgradeCropBoostCost = Integer.parseInt(v);
+                case "claimupgradehealingcost" -> claimUpgradeHealingCost = Integer.parseInt(v);
+                case "claimupgradenomobcost" -> claimUpgradeNoMobCost = Integer.parseInt(v);
                 default -> { return false; }
             }
             sanitize();

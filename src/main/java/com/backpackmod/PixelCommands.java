@@ -57,6 +57,13 @@ public final class PixelCommands {
                             PixelShopManager.openShop(player, 0, false);
                             return 1;
                         }))
+                .then(Commands.literal("claim")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            ClaimManager.openGui(player);
+                            return 1;
+                        }))
+                .then(buildTeleportBranch("teleport"))
                 .then(Commands.literal("waystones")
                         .executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -69,61 +76,7 @@ public final class PixelCommands {
                             WaystoneManager.openGui(player);
                             return 1;
                         }))
-                .then(Commands.literal("waystone")
-                        .executes(ctx -> {
-                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                            WaystoneManager.openGui(player);
-                            return 1;
-                        })
-                        .then(Commands.literal("list")
-                                .executes(ctx -> {
-                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    List<WaystoneEntry> list = WaystoneManager.getVisibleFor(
-                                            player.getStringUUID(), isCreativeOrAdmin(player));
-                                    if (list.isEmpty()) {
-                                        player.sendSystemMessage(Component.translatable("gui.backpackmod.waystone_empty"));
-                                        return 1;
-                                    }
-                                    player.sendSystemMessage(Component.translatable("command.backpackmod.waystone_list_header", list.size())
-                                            .withStyle(ChatFormatting.AQUA));
-                                    for (WaystoneEntry e : list) {
-                                        player.sendSystemMessage(Component.literal(" - " + e.name() + " (" + Math.round(e.x()) + ", " + Math.round(e.y()) + ", " + Math.round(e.z()) + ")"));
-                                    }
-                                    return 1;
-                                }))
-                        .then(Commands.literal("add")
-                                .then(Commands.argument("name", StringArgumentType.greedyString())
-                                        .executes(ctx -> {
-                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                            String name = StringArgumentType.getString(ctx, "name");
-                                            return WaystoneManager.addAtPlayer(player, name, false, false, null) != null ? 1 : 0;
-                                        })))
-                        .then(Commands.literal("tp")
-                                .then(Commands.argument("name", StringArgumentType.greedyString())
-                                        .executes(ctx -> {
-                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                            String name = StringArgumentType.getString(ctx, "name");
-                                            var found = WaystoneManager.findByNameForPlayer(name, player.getStringUUID(), isCreativeOrAdmin(player));
-                                            if (found.isEmpty()) {
-                                                ctx.getSource().sendFailure(Component.translatable("command.backpackmod.waystone_not_found", name));
-                                                return 0;
-                                            }
-                                            return WaystoneManager.teleportTo(player, found.get()) ? 1 : 0;
-                                        })))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("name", StringArgumentType.greedyString())
-                                        .executes(ctx -> {
-                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                            String name = StringArgumentType.getString(ctx, "name");
-                                            boolean admin = isCreativeOrAdmin(player);
-                                            var found = WaystoneManager.findByNameForPlayer(name, player.getStringUUID(), admin);
-                                            if (found.isEmpty() || !WaystoneManager.removeEntry(found.get().id(), player.getStringUUID(), admin)) {
-                                                ctx.getSource().sendFailure(Component.translatable("command.backpackmod.waystone_not_found", name));
-                                                return 0;
-                                            }
-                                            ctx.getSource().sendSuccess(() -> Component.translatable("command.backpackmod.waystone_removed", found.get().name()), false);
-                                            return 1;
-                                        }))))
+                .then(buildTeleportBranch("waystone"))
                 .then(Commands.literal("undo")
                         .executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -207,6 +160,64 @@ public final class PixelCommands {
                                     return 1;
                                 })))
         );
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildTeleportBranch(String literal) {
+        return Commands.literal(literal)
+                .executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    WaystoneManager.openGui(player);
+                    return 1;
+                })
+                .then(Commands.literal("list")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            List<WaystoneEntry> list = WaystoneManager.getVisibleFor(
+                                    player.getStringUUID(), isCreativeOrAdmin(player));
+                            if (list.isEmpty()) {
+                                player.sendSystemMessage(Component.translatable("gui.backpackmod.waystone_empty"));
+                                return 1;
+                            }
+                            player.sendSystemMessage(Component.translatable("command.backpackmod.waystone_list_header", list.size())
+                                    .withStyle(ChatFormatting.AQUA));
+                            for (WaystoneEntry e : list) {
+                                player.sendSystemMessage(Component.literal(" - " + e.name() + " (" + Math.round(e.x()) + ", " + Math.round(e.y()) + ", " + Math.round(e.z()) + ")"));
+                            }
+                            return 1;
+                        }))
+                .then(Commands.literal("add")
+                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    String name = StringArgumentType.getString(ctx, "name");
+                                    return WaystoneManager.addAtPlayer(player, name, false, false, null) != null ? 1 : 0;
+                                })))
+                .then(Commands.literal("tp")
+                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    String name = StringArgumentType.getString(ctx, "name");
+                                    var found = WaystoneManager.findByNameForPlayer(name, player.getStringUUID(), isCreativeOrAdmin(player));
+                                    if (found.isEmpty()) {
+                                        ctx.getSource().sendFailure(Component.translatable("command.backpackmod.waystone_not_found", name));
+                                        return 0;
+                                    }
+                                    return WaystoneManager.teleportTo(player, found.get()) ? 1 : 0;
+                                })))
+                .then(Commands.literal("remove")
+                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    String name = StringArgumentType.getString(ctx, "name");
+                                    boolean admin = isCreativeOrAdmin(player);
+                                    var found = WaystoneManager.findByNameForPlayer(name, player.getStringUUID(), admin);
+                                    if (found.isEmpty() || !WaystoneManager.removeEntry(found.get().id(), player.getStringUUID(), admin)) {
+                                        ctx.getSource().sendFailure(Component.translatable("command.backpackmod.waystone_not_found", name));
+                                        return 0;
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.translatable("command.backpackmod.waystone_removed", found.get().name()), false);
+                                    return 1;
+                                })));
     }
 
     private static String findCanonicalKey(String input) {

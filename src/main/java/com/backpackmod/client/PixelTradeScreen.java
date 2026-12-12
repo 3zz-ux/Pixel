@@ -34,19 +34,12 @@ public class PixelTradeScreen extends Screen {
     private static final int PANEL_H = 252;
     private static final int PLAYERS_PER_PAGE = 6; // 2 cols x 3 rows
 
-    // Unified Dark-Slate + Warm Gold Palette
-    private static final int COL_FRAME_OUTER = 0xFF0A0B0F;
-    private static final int COL_BG = 0xFF161820;
-    private static final int COL_HEADER = 0xFF1E222E;
-    private static final int COL_GOLD = 0xFFD4A54A;
-    private static final int COL_GOLD_DIM = 0xFF6B5326;
-    private static final int COL_CARD = 0xFF212532;
-    private static final int COL_CARD_BORDER = 0xFF343B4E;
-    private static final int COL_SLOT_BG = 0xFF12141B;
-    private static final int COL_SLOT_BORDER = 0xFF2D3344;
-    private static final int COL_SLOT_HOVER = 0x55FFD54F;
-    private static final int COL_READY_BORDER = 0xFF39C772;
-    private static final int COL_READY_BG = 0xFF172E23;
+    // Unified Pixel Signature Theme aliases
+    private static final int COL_GOLD = PixelUiTheme.COL_GOLD;
+    private static final int COL_CARD = PixelUiTheme.COL_CARD;
+    private static final int COL_CARD_BORDER = PixelUiTheme.COL_CARD_BORDER;
+    private static final int COL_READY_BORDER = PixelUiTheme.COL_EMERALD;
+    private static final int COL_READY_BG = PixelUiTheme.COL_EMERALD_BG;
 
     private boolean inSession;
     private int coinBalance;
@@ -316,34 +309,19 @@ public class PixelTradeScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        g.fill(0, 0, this.width, this.height, PixelUiTheme.COL_BACKDROP);
         int x = panelX();
         int y = panelY();
 
-        // Outer shadow & sleek dark-slate frame with warm gold top trim
-        g.fill(x - 1, y - 1, x + PANEL_W + 1, y + PANEL_H + 1, COL_FRAME_OUTER);
-        g.fill(x, y, x + PANEL_W, y + PANEL_H, COL_BG);
-        g.fill(x, y, x + PANEL_W, y + 28, COL_HEADER);
-        g.fill(x, y, x + PANEL_W, y + 2, COL_GOLD);
-        g.fill(x, y + 28, x + PANEL_W, y + 29, COL_GOLD_DIM);
-        g.fill(x, y + PANEL_H - 1, x + PANEL_W, y + PANEL_H, COL_CARD_BORDER);
-        g.fill(x, y, x + 1, y + PANEL_H, COL_CARD_BORDER);
-        g.fill(x + PANEL_W - 1, y, x + PANEL_W, y + PANEL_H, COL_CARD_BORDER);
+        PixelUiTheme.drawWindow(g, x, y, PANEL_W, PANEL_H, 28);
 
-        // Header title + Trade Contract icon + Coin balance pill
-        g.item(new ItemStack(ModRegistry.PIXEL_TRADE), x + 8, y + 6);
         Component headerTitle = inSession
                 ? Component.translatable("gui.backpackmod.trade_title", partnerName)
                 : Component.translatable("gui.backpackmod.trade_hub_title");
-        g.text(this.font, headerTitle, x + 28, y + 10, 0xFFFFE082, true);
+        PixelUiTheme.drawHeaderTitle(g, this.font, new ItemStack(ModRegistry.PIXEL_TRADE), headerTitle, x, y);
 
-        // Coin balance pill (right side before buttons)
-        String coinStr = coinBalance + " P";
-        int pillW = this.font.width(coinStr) + 24;
-        int pillX = x + PANEL_W - (inSession ? 32 : 52) - pillW;
-        g.fill(pillX, y + 6, pillX + pillW, y + 22, 0xFF12141B);
-        g.fill(pillX, y + 6, pillX + pillW, y + 7, COL_GOLD_DIM);
-        g.item(new ItemStack(ModRegistry.GOLD_COIN), pillX + 2, y + 6);
-        g.text(this.font, coinStr, pillX + 19, y + 10, 0xFFFFD54F, true);
+        int coinRight = x + PANEL_W - (inSession ? 30 : 50);
+        PixelUiTheme.drawCoinPill(g, this.font, coinBalance, coinRight, y + 6);
 
         if (inSession) {
             drawSessionBackground(g, x, y, mouseX, mouseY);
@@ -498,16 +476,11 @@ public class PixelTradeScreen extends Screen {
     }
 
     private void drawBorderedBox(GuiGraphicsExtractor g, int x, int y, int w, int h, int fill, int border) {
-        g.fill(x, y, x + w, y + h, border);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
+        PixelUiTheme.drawCard(g, x, y, w, h, fill, border);
     }
 
     private void drawSlotTile(GuiGraphicsExtractor g, int sx, int sy, int mouseX, int mouseY) {
-        g.fill(sx, sy, sx + 18, sy + 18, COL_SLOT_BORDER);
-        g.fill(sx + 1, sy + 1, sx + 17, sy + 17, COL_SLOT_BG);
-        if (mouseX >= sx && mouseX < sx + 18 && mouseY >= sy && mouseY < sy + 18) {
-            g.fill(sx + 1, sy + 1, sx + 17, sy + 17, COL_SLOT_HOVER);
-        }
+        PixelUiTheme.drawSlot(g, sx, sy, mouseX, mouseY);
     }
 
     @Override

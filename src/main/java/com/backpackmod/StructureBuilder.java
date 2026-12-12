@@ -113,6 +113,20 @@ public final class StructureBuilder {
         Direction facing = player != null ? player.getDirection() : Direction.SOUTH;
         Rotation rotation = rotationForPlayerFacing(facing);
 
+        // 0. Check Pixel Land Claim protection across entire structure footprint
+        BlockPos claimConflict = ClaimManager.findClaimConflict(player, level, origin, bounds, rotation);
+        if (claimConflict != null) {
+            if (player != null) {
+                ClaimManager.ClaimProfile owner = ClaimManager.getOwnerAt(level, claimConflict);
+                player.sendSystemMessage(Component.translatable(
+                        "message.backpackmod.claim_structure_blocked",
+                        owner != null ? owner.landName : "Claimed Land",
+                        owner != null ? owner.ownerName : "Player"
+                ));
+            }
+            return InteractionResult.FAIL;
+        }
+
         // 1. Check build height bounds and valuable/protected blocks before building
         if (ModConfig.get().structureProtectValuableBlocks) {
             BlockPos blocked = findProtectedBlock(level, origin, bounds, rotation);
