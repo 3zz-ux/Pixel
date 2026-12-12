@@ -5,6 +5,7 @@
   "name": "Pixel",
   "description": "Tiered backpacks, unbreakable AOE hammers, tree felling, vein mining, fast smelting and 6x XP.",
   "license": "MIT",
+  "icon": "assets/backpackmod/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["com.backpackmod.BackpackMod"],
