@@ -35,6 +35,7 @@ public class BackpackMod implements ModInitializer {
         // Networking payloads (C2S & S2C)
         PayloadTypeRegistry.serverboundPlay().register(OpenBackpackPayload.TYPE, OpenBackpackPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BackpackFilterPayloads.FilterActionPayload.TYPE, BackpackFilterPayloads.FilterActionPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(BackpackFilterPayloads.TrashSlotsPayload.TYPE, BackpackFilterPayloads.TrashSlotsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(BackpackFilterPayloads.SyncFilterPayload.TYPE, BackpackFilterPayloads.SyncFilterPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WaystonePayloads.SyncWaystonesPayload.TYPE, WaystonePayloads.SyncWaystonesPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(WaystonePayloads.WaystoneActionPayload.TYPE, WaystonePayloads.WaystoneActionPayload.CODEC);
@@ -47,6 +48,8 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
         ServerPlayNetworking.registerGlobalReceiver(BackpackFilterPayloads.FilterActionPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.handleFilterAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(BackpackFilterPayloads.TrashSlotsPayload.TYPE,
+                (payload, ctx) -> BackpackLogic.handleTrashSlots(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(WaystonePayloads.WaystoneActionPayload.TYPE,
                 (payload, ctx) -> WaystoneManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.ShopActionPayload.TYPE,
@@ -168,6 +171,10 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_PORTAL);
             out.accept(ModRegistry.PIXEL_HOUSE);
             out.accept(ModRegistry.PIXEL_FARM);
+            out.accept(ModRegistry.PIXEL_MOB_TRAP);
+            out.accept(ModRegistry.PIXEL_ANIMAL_RANCH);
+            out.accept(ModRegistry.PIXEL_IRON_FARM);
+            out.accept(ModRegistry.PIXEL_AUTO_FARM);
             out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
         });

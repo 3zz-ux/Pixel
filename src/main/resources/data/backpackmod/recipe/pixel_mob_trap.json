@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "WTW",
+    "HSH"
+  ],
+  "key": {
+    "C": "minecraft:cobblestone",
+    "W": "minecraft:water_bucket",
+    "T": "minecraft:oak_trapdoor",
+    "H": "minecraft:hopper",
+    "S": "minecraft:iron_sword"
+  },
+  "result": {
+    "count": 1,
+    "id": "backpackmod:pixel_mob_trap"
+  }
+}

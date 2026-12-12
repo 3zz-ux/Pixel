@@ -37,9 +37,16 @@ public class PixelWaystoneBlock extends Block {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide() && placer instanceof ServerPlayer sp) {
             Component customName = stack.get(DataComponents.CUSTOM_NAME);
-            String name = customName != null ? customName.getString() : "";
-            WaystoneManager.addAtPlayer(sp, name, true, true, pos);
-            WaystoneManager.openGui(sp);
+            String name = customName != null ? customName.getString().trim() : "";
+            if (!name.isEmpty()) {
+                WaystoneManager.addAtPlayer(sp, name, true, true, pos);
+                WaystoneManager.openGui(sp);
+            } else {
+                WaystoneEntry added = WaystoneManager.addAtPlayerSilent(sp, "", true, true, pos);
+                if (added != null) {
+                    WaystoneManager.openGuiForPlacement(sp, added.id());
+                }
+            }
         }
     }
 

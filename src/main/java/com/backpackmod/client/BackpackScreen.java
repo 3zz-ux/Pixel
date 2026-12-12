@@ -5,8 +5,10 @@ import com.backpackmod.BackpackMenu;
 import com.backpackmod.BackpackUpgrades;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,14 +21,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Procedural Minecraft-beveled backpack GUI with live Search Bar, docked side toolbar for
- * Magnet, Magnet Ignore Filter, Auto-Feed, Auto-Refill, Auto-Compact, Sort, Deposit & Pull actions.
+ * Procedural Minecraft-beveled backpack GUI with live Search Bar, Select-to-Trash mode,
+ * and docked side toolbar for Magnet, Magnet Ignore Filter, Auto-Feed, Auto-Refill, Auto-Compact,
+ * Sort, Deposit & Pull actions.
  */
 public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private static final int TOOLBAR_W = 28;
@@ -35,6 +39,8 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private static final int BTN_GAP = 2;
     private static final int FILTER_PANEL_W = 72;
     private static final int FILTER_PANEL_H = 104;
+    private static final int TRASH_BAR_W = 176;
+    private static final int TRASH_BAR_H = 24;
 
     private EditBox searchBox;
     private String searchQuery = "";
@@ -44,6 +50,7 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private Button feedButton;
     private Button refillButton;
     private Button compactButton;
+    private Button trashToggleButton;
 
     private boolean lastMagnetState;
     private boolean lastFeedState;
@@ -53,6 +60,10 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     private boolean filterPanelOpen = false;
     private List<String> ignoredIds = new ArrayList<>();
     private final List<Button> filterWidgets = new ArrayList<>();
+
+    private boolean trashMode = false;
+    private final Set<Integer> selectedTrashSlots = new HashSet<>();
+    private final List<Button> trashBarWidgets = new ArrayList<>();
 
     public BackpackScreen(BackpackMenu menu, Inventory inv, Component title) {
         super(menu, inv, title, BackpackMenu.width(menu.tier()), BackpackMenu.height(menu.tier()));
@@ -126,11 +137,75 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
                 .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.pull_all_tooltip")))
                 .build());
 
+        this.trashToggleButton = addRenderableWidget(Button.builder(Component.empty(), b -> toggleTrashMode())
+                .bounds(bx, actionStart + step * 4, BTN_W, BTN_H)
+                .build());
+
         refreshToggleButtons(true);
         refreshFilterToggleLabel();
+        refreshTrashToggleLabel();
         rebuildFilterPanelWidgets();
+        rebuildTrashBarWidgets();
         ClientPlayNetworking.send(new BackpackFilterPayloads.FilterActionPayload(
                 BackpackFilterPayloads.ACTION_REQUEST_SYNC, ""));
+    }
+
+    private void toggleTrashMode() {
+        this.trashMode = !this.trashMode;
+        this.selectedTrashSlots.clear();
+        refreshTrashToggleLabel();
+        rebuildTrashBarWidgets();
+    }
+
+    private void exitTrashMode() {
+        if (!this.trashMode) return;
+        this.trashMode = false;
+        this.selectedTrashSlots.clear();
+        refreshTrashToggleLabel();
+        rebuildTrashBarWidgets();
+    }
+
+    private void confirmTrashSelected() {
+        if (this.selectedTrashSlots.isEmpty()) return;
+        ClientPlayNetworking.send(new BackpackFilterPayloads.TrashSlotsPayload(
+                new ArrayList<>(this.selectedTrashSlots)));
+        exitTrashMode();
+    }
+
+    private void refreshTrashToggleLabel() {
+        if (this.trashToggleButton == null) return;
+        this.trashToggleButton.setMessage(Component.literal("🗑")
+                .withStyle(this.trashMode ? ChatFormatting.RED : ChatFormatting.GRAY, ChatFormatting.BOLD));
+        this.trashToggleButton.setTooltip(Tooltip.create(Component.translatable(
+                this.trashMode ? "gui.backpackmod.trash_mode_on_tip" : "gui.backpackmod.trash_mode_off_tip")));
+    }
+
+    private void rebuildTrashBarWidgets() {
+        for (Button w : this.trashBarWidgets) {
+            removeWidget(w);
+        }
+        this.trashBarWidgets.clear();
+        if (!this.trashMode) return;
+
+        int barX = this.leftPos + (this.imageWidth - TRASH_BAR_W) / 2;
+        int barY = this.topPos + this.imageHeight + 3;
+        int count = this.selectedTrashSlots.size();
+
+        Button deleteBtn = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.backpackmod.trash_delete_btn", count)
+                                .withStyle(count > 0 ? ChatFormatting.RED : ChatFormatting.DARK_GRAY, ChatFormatting.BOLD),
+                        b -> confirmTrashSelected())
+                .bounds(barX + 6, barY + 4, 102, 16)
+                .build());
+        deleteBtn.active = count > 0;
+        this.trashBarWidgets.add(deleteBtn);
+
+        Button cancelBtn = addRenderableWidget(Button.builder(
+                        Component.translatable("gui.backpackmod.shop_cancel_btn").withStyle(ChatFormatting.GRAY),
+                        b -> exitTrashMode())
+                .bounds(barX + 112, barY + 4, 58, 16)
+                .build());
+        this.trashBarWidgets.add(cancelBtn);
     }
 
     private void rebuildFilterPanelWidgets() {
@@ -195,6 +270,23 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     }
 
     @Override
+    protected void slotClicked(Slot slot, int slotId, int button, ContainerInput type) {
+        if (this.trashMode) {
+            if (slot != null && slot.index < this.menu.tier().slots()) {
+                if (this.selectedTrashSlots.contains(slot.index)) {
+                    this.selectedTrashSlots.remove(slot.index);
+                    rebuildTrashBarWidgets();
+                } else if (slot.hasItem()) {
+                    this.selectedTrashSlots.add(slot.index);
+                    rebuildTrashBarWidgets();
+                }
+            }
+            return;
+        }
+        super.slotClicked(slot, slotId, button, type);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
         if (this.searchBox != null && this.searchBox.isFocused()) {
             if (event.key() == InputConstants.KEY_ESCAPE) {
@@ -204,6 +296,10 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
             if (this.searchBox.keyPressed(event)) return true;
             return true;
         }
+        if (this.trashMode && event.key() == InputConstants.KEY_ESCAPE) {
+            exitTrashMode();
+            return true;
+        }
         return super.keyPressed(event);
     }
 
@@ -211,6 +307,11 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     protected void containerTick() {
         super.containerTick();
         refreshToggleButtons(false);
+        if (this.trashMode && !this.selectedTrashSlots.isEmpty()) {
+            boolean pruned = this.selectedTrashSlots.removeIf(idx ->
+                    idx < 0 || idx >= this.menu.slots.size() || !this.menu.slots.get(idx).hasItem());
+            if (pruned) rebuildTrashBarWidgets();
+        }
     }
 
     private void refreshToggleButtons(boolean force) {
@@ -261,20 +362,34 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     @Override
     protected void extractSlot(GuiGraphicsExtractor g, Slot slot, int mouseX, int mouseY) {
         super.extractSlot(g, slot, mouseX, mouseY);
-        if (searchQuery.isEmpty() || slot.index >= this.menu.tier().slots()) return;
+        if (slot.index >= this.menu.tier().slots()) return;
 
-        ItemStack stack = slot.getItem();
-        boolean matches = !stack.isEmpty()
-                && stack.getHoverName().getString().toLowerCase(Locale.ROOT).contains(searchQuery);
         int sx = slot.x;
         int sy = slot.y;
-        if (matches) {
-            g.fill(sx, sy, sx + 16, sy + 1, 0xFFFFD54F);
-            g.fill(sx, sy + 15, sx + 16, sy + 16, 0xFFFFD54F);
-            g.fill(sx, sy, sx + 1, sy + 16, 0xFFFFD54F);
-            g.fill(sx + 15, sy, sx + 16, sy + 16, 0xFFFFD54F);
-        } else {
-            g.fill(sx, sy, sx + 16, sy + 16, 0x99000000);
+
+        if (!searchQuery.isEmpty()) {
+            ItemStack stack = slot.getItem();
+            boolean matches = !stack.isEmpty()
+                    && stack.getHoverName().getString().toLowerCase(Locale.ROOT).contains(searchQuery);
+            if (matches) {
+                g.fill(sx, sy, sx + 16, sy + 1, 0xFFFFD54F);
+                g.fill(sx, sy + 15, sx + 16, sy + 16, 0xFFFFD54F);
+                g.fill(sx, sy, sx + 1, sy + 16, 0xFFFFD54F);
+                g.fill(sx + 15, sy, sx + 16, sy + 16, 0xFFFFD54F);
+            } else {
+                g.fill(sx, sy, sx + 16, sy + 16, 0x99000000);
+            }
+        }
+
+        if (this.trashMode && this.selectedTrashSlots.contains(slot.index)) {
+            // Bold crimson overlay + border + crisp corner marker for slots queued to delete
+            g.fill(sx, sy, sx + 16, sy + 16, 0x66D32F2F);
+            g.fill(sx, sy, sx + 16, sy + 1, 0xFFFF5252);
+            g.fill(sx, sy + 15, sx + 16, sy + 16, 0xFFFF5252);
+            g.fill(sx, sy, sx + 1, sy + 16, 0xFFFF5252);
+            g.fill(sx + 15, sy, sx + 16, sy + 16, 0xFFFF5252);
+            g.fill(sx + 11, sy + 1, sx + 15, sy + 5, 0xFFB71C1C);
+            g.fill(sx + 12, sy + 2, sx + 14, sy + 4, 0xFFFFFFFF);
         }
     }
 
@@ -284,7 +399,7 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
 
         drawBevelPanel(g, x, y, w, h);
 
-        int toolbarH = (BTN_H + BTN_GAP) * 9 + 14;
+        int toolbarH = (BTN_H + BTN_GAP) * 10 + 14;
         drawBevelPanel(g, x + w + 1, y + 4, TOOLBAR_W, toolbarH);
 
         if (this.filterPanelOpen) {
@@ -292,6 +407,14 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
             int fy = y + 4;
             drawBevelPanel(g, fx, fy, FILTER_PANEL_W, FILTER_PANEL_H);
             g.text(this.font, Component.translatable("gui.backpackmod.filter_title"), fx + 7, fy + 7, 0xFF2B2B2B, false);
+        }
+
+        if (this.trashMode) {
+            int barX = x + (w - TRASH_BAR_W) / 2;
+            int barY = y + h + 3;
+            drawBevelPanel(g, barX, barY, TRASH_BAR_W, TRASH_BAR_H);
+            // Red warning border glow around backpack grid area so player clearly knows Trash Mode is ON
+            g.fill(x + 4, y + 16, x + w - 4, y + 17, 0xFFD32F2F);
         }
 
         for (Slot s : menu.slots) {

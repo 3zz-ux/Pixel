@@ -15,6 +15,7 @@ public final class WaystonePayloads {
     public static final int ACTION_RENAME = 3;
     public static final int ACTION_DELETE = 4;
     public static final int ACTION_TOGGLE_GLOBAL = 5;
+    public static final int ACTION_CANCEL_PLACE = 6;
 
     /** Server -> Client: full list of waystones visible to this player. */
     public record SyncWaystonesPayload(
@@ -22,7 +23,8 @@ public final class WaystonePayloads {
             boolean openScreen,
             boolean canAdmin,
             String playerUuid,
-            boolean promptNewName
+            boolean promptNewName,
+            String requiredNameId
     ) implements CustomPacketPayload {
         public static final Type<SyncWaystonesPayload> TYPE =
                 new Type<>(BackpackMod.id("sync_waystones"));
@@ -37,6 +39,7 @@ public final class WaystonePayloads {
                     buf.writeBoolean(p.canAdmin);
                     buf.writeUtf(p.playerUuid == null ? "" : p.playerUuid, 64);
                     buf.writeBoolean(p.promptNewName);
+                    buf.writeUtf(p.requiredNameId == null ? "" : p.requiredNameId, 64);
                 },
                 buf -> {
                     int n = Math.min(256, Math.max(0, buf.readVarInt()));
@@ -48,7 +51,8 @@ public final class WaystonePayloads {
                     boolean admin = buf.readBoolean();
                     String uuid = buf.readUtf(64);
                     boolean promptNew = buf.readBoolean();
-                    return new SyncWaystonesPayload(list, open, admin, uuid, promptNew);
+                    String reqNameId = buf.readUtf(64);
+                    return new SyncWaystonesPayload(list, open, admin, uuid, promptNew, reqNameId);
                 }
         );
 

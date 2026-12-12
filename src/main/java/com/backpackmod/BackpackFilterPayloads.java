@@ -56,5 +56,33 @@ public final class BackpackFilterPayloads {
         }
     }
 
+    /** Client -> Server: delete selected backpack slot indices in Select-to-Trash mode. */
+    public record TrashSlotsPayload(List<Integer> slotIndices) implements CustomPacketPayload {
+        public static final Type<TrashSlotsPayload> TYPE = new Type<>(BackpackMod.id("backpack_trash_slots"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, TrashSlotsPayload> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    int n = Math.min(256, p.slotIndices.size());
+                    buf.writeVarInt(n);
+                    for (int i = 0; i < n; i++) {
+                        buf.writeVarInt(p.slotIndices.get(i));
+                    }
+                },
+                buf -> {
+                    int n = Math.min(256, Math.max(0, buf.readVarInt()));
+                    List<Integer> list = new ArrayList<>(n);
+                    for (int i = 0; i < n; i++) {
+                        list.add(buf.readVarInt());
+                    }
+                    return new TrashSlotsPayload(list);
+                }
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     private BackpackFilterPayloads() {}
 }

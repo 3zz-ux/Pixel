@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "IBI",
+    "WLK",
+    "SHS"
+  ],
+  "key": {
+    "I": "minecraft:iron_block",
+    "B": "minecraft:red_bed",
+    "W": "minecraft:water_bucket",
+    "L": "minecraft:lava_bucket",
+    "K": "minecraft:glass",
+    "S": "minecraft:stone_bricks",
+    "H": "minecraft:hopper"
+  },
+  "result": {
+    "count": 1,
+    "id": "backpackmod:pixel_iron_farm"
+  }
+}

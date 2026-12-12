@@ -199,6 +199,33 @@ public final class BackpackLogic {
                 p, new BackpackFilterPayloads.SyncFilterPayload(next.magnetFilter()));
     }
 
+    /** Safely deletes all selected backpack slot indices submitted from Select-to-Trash mode. */
+    public static void handleTrashSlots(ServerPlayer p, BackpackFilterPayloads.TrashSlotsPayload payload) {
+        if (!(p.containerMenu instanceof BackpackMenu menu)) return;
+        ItemStack pack = menu.backpack();
+        if (pack.isEmpty()) return;
+
+        int maxSlot = menu.tier().slots();
+        Set<Integer> unique = new HashSet<>(payload.slotIndices());
+        int deleted = 0;
+        for (int idx : unique) {
+            if (idx < 0 || idx >= maxSlot || idx >= menu.slots.size()) continue;
+            var slot = menu.slots.get(idx);
+            if (!slot.hasItem()) continue;
+            if (slot.getItem() == pack) continue;
+            slot.set(ItemStack.EMPTY);
+            slot.setChanged();
+            deleted++;
+        }
+        if (deleted > 0) {
+            menu.broadcastChanges();
+            p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
+                    SoundEvents.LAVA_EXTINGUISH, SoundSource.PLAYERS, 0.45f, 1.3f);
+            p.sendOverlayMessage(net.minecraft.network.chat.Component.translatable(
+                    "message.backpackmod.trash_deleted", deleted));
+        }
+    }
+
     /** Auto-Feed: eats the best safe food from backpacks with Auto-Feed enabled when hunger drops below 20. */
     public static void tickFeed(ServerPlayer p) {
         if (p.isCreative() || p.isSpectator()) return;

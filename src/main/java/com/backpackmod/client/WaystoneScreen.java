@@ -25,10 +25,14 @@ public class WaystoneScreen extends Screen {
     private static final int PANEL_H = 248;
     private static final int PER_PAGE = 4;
 
+    private static final int MODAL_W = 248;
+    private static final int MODAL_H = 112;
+
     private enum Mode {
         BROWSE,
         ADD_NEW,
-        RENAME
+        RENAME,
+        PLACE_NAME
     }
 
     private List<WaystoneEntry> entries;
@@ -43,23 +47,37 @@ public class WaystoneScreen extends Screen {
     private String nameText = "";
     private Component errorMessage = null;
 
-    public WaystoneScreen(List<WaystoneEntry> entries, boolean canAdmin, String playerUuid, boolean promptNewName) {
+    public WaystoneScreen(List<WaystoneEntry> entries, boolean canAdmin, String playerUuid, boolean promptNewName, String requiredNameId) {
         super(Component.translatable("gui.backpackmod.waystones_title"));
         this.entries = new ArrayList<>(entries);
         this.canAdmin = canAdmin;
         this.playerUuid = playerUuid;
-        this.mode = promptNewName ? Mode.ADD_NEW : Mode.BROWSE;
+        if (requiredNameId != null && !requiredNameId.isEmpty()) {
+            this.mode = Mode.PLACE_NAME;
+            this.renamingId = requiredNameId;
+        } else {
+            this.mode = promptNewName ? Mode.ADD_NEW : Mode.BROWSE;
+        }
     }
 
-    public void updateData(List<WaystoneEntry> newEntries, boolean newCanAdmin, String newPlayerUuid, boolean promptNewName) {
+    public void updateData(List<WaystoneEntry> newEntries, boolean newCanAdmin, String newPlayerUuid, boolean promptNewName, String requiredNameId) {
         this.entries = new ArrayList<>(newEntries);
         this.canAdmin = newCanAdmin;
         this.playerUuid = newPlayerUuid;
+        if (requiredNameId != null && !requiredNameId.isEmpty()) {
+            this.mode = Mode.PLACE_NAME;
+            this.renamingId = requiredNameId;
+            this.renamingOldName = "";
+            this.nameText = "";
+            this.errorMessage = null;
+            rebuildWaystoneButtons();
+            return;
+        }
         if (promptNewName) {
             enterAddMode();
             return;
         }
-        if (mode == Mode.RENAME && entries.stream().noneMatch(e -> e.id().equals(renamingId))) {
+        if ((mode == Mode.RENAME || mode == Mode.PLACE_NAME) && entries.stream().noneMatch(e -> e.id().equals(renamingId))) {
             exitInputMode();
         } else {
             rebuildWaystoneButtons();
@@ -69,6 +87,11 @@ public class WaystoneScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    @Override
+    public boolean shouldCloseOnEsc() {
+        return this.mode != Mode.PLACE_NAME;
     }
 
     @Override
@@ -104,6 +127,14 @@ public class WaystoneScreen extends Screen {
         rebuildWaystoneButtons();
     }
 
+    private void cancelPlacement() {
+        if (!this.renamingId.isEmpty()) {
+            ClientPlayNetworking.send(new WaystonePayloads.WaystoneActionPayload(
+                    WaystonePayloads.ACTION_CANCEL_PLACE, this.renamingId, ""));
+        }
+        onClose();
+    }
+
     private void submitInput() {
         String trimmed = this.nameText == null ? "" : this.nameText.trim();
         if (trimmed.isEmpty()) {
@@ -112,6 +143,12 @@ public class WaystoneScreen extends Screen {
                 setFocused(this.nameBox);
                 this.nameBox.setFocused(true);
             }
+            return;
+        }
+        if (this.mode == Mode.PLACE_NAME && !this.renamingId.isEmpty()) {
+            ClientPlayNetworking.send(new WaystonePayloads.WaystoneActionPayload(
+                    WaystonePayloads.ACTION_RENAME, this.renamingId, trimmed));
+            onClose();
             return;
         }
         if (this.mode == Mode.ADD_NEW) {
@@ -128,6 +165,21 @@ public class WaystoneScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
+        if (this.mode == Mode.PLACE_NAME) {
+            if (key == 257 || key == 335) { // Enter or Numpad Enter
+                submitInput();
+                return true;
+            }
+            if (key == 256) { // Escape reminds player to name or click Cancel & Pick Up
+                this.errorMessage = Component.translatable("gui.backpackmod.waystone_place_esc_hint");
+                if (this.nameBox != null) {
+                    setFocused(this.nameBox);
+                    this.nameBox.setFocused(true);
+                }
+                return true;
+            }
+            return super.keyPressed(event);
+        }
         if (this.mode != Mode.BROWSE) {
             if (key == 257 || key == 335) { // Enter or Numpad Enter
                 submitInput();
@@ -143,9 +195,44 @@ public class WaystoneScreen extends Screen {
 
     private void rebuildWaystoneButtons() {
         clearWidgets();
+        this.nameBox = null;
+
+        if (this.mode == Mode.PLACE_NAME) {
+            int mx = (this.width - MODAL_W) / 2;
+            int my = (this.height - MODAL_H) / 2;
+
+            this.nameBox = addRenderableWidget(new EditBox(
+                    this.font, mx + 16, my + 46, MODAL_W - 32, 20,
+                    Component.translatable("gui.backpackmod.waystone_name_hint")));
+            this.nameBox.setMaxLength(32);
+            this.nameBox.setHint(Component.translatable("gui.backpackmod.waystone_name_hint")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+            this.nameBox.setValue(this.nameText);
+            this.nameBox.setResponder(v -> {
+                this.nameText = v == null ? "" : v;
+                this.errorMessage = null;
+            });
+            setFocused(this.nameBox);
+            this.nameBox.setFocused(true);
+
+            addRenderableWidget(Button.builder(
+                            Component.translatable("gui.backpackmod.waystone_place_confirm_btn")
+                                    .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+                            b -> submitInput())
+                    .bounds(mx + 16, my + 82, 108, 20)
+                    .build());
+
+            addRenderableWidget(Button.builder(
+                            Component.translatable("gui.backpackmod.waystone_place_cancel_btn")
+                                    .withStyle(ChatFormatting.RED),
+                            b -> cancelPlacement())
+                    .bounds(mx + MODAL_W - 118, my + 82, 102, 20)
+                    .build());
+            return;
+        }
+
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
-        this.nameBox = null;
 
         if (this.mode == Mode.BROWSE) {
             addRenderableWidget(Button.builder(
@@ -259,6 +346,31 @@ public class WaystoneScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        if (this.mode == Mode.PLACE_NAME) {
+            int mx = (this.width - MODAL_W) / 2;
+            int my = (this.height - MODAL_H) / 2;
+
+            // Dim backdrop + crisp beveled naming modal
+            g.fill(0, 0, this.width, this.height, 0x88000000);
+            g.fill(mx, my, mx + MODAL_W, my + MODAL_H, 0xFF000000);
+            g.fill(mx + 1, my + 1, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFFC6C6C6);
+            g.fill(mx + 1, my + 1, mx + MODAL_W - 2, my + 3, 0xFFFFFFFF);
+            g.fill(mx + 1, my + 1, mx + 3, my + MODAL_H - 2, 0xFFFFFFFF);
+            g.fill(mx + 2, my + MODAL_H - 3, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFF555555);
+            g.fill(mx + MODAL_W - 3, my + 2, mx + MODAL_W - 1, my + MODAL_H - 1, 0xFF555555);
+
+            // Header bar with amethyst accent
+            g.fill(mx + 6, my + 6, mx + MODAL_W - 6, my + 26, 0xFF2B2440);
+            g.item(new ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM), mx + 10, my + 8);
+            g.text(this.font, Component.translatable("gui.backpackmod.waystone_place_title"), mx + 30, my + 12, 0xFFE6C8FF);
+
+            g.text(this.font, Component.translatable("gui.backpackmod.waystone_place_prompt"), mx + 16, my + 33, 0xFF2B2B2B, false);
+            if (this.errorMessage != null) {
+                g.text(this.font, this.errorMessage, mx + 16, my + 70, 0xFFC62828, false);
+            }
+            return;
+        }
+
         int x = (this.width - PANEL_W) / 2;
         int y = (this.height - PANEL_H) / 2;
 

@@ -59,6 +59,10 @@ public final class ModRegistry {
     public static Item PIXEL_PORTAL;
     public static Item PIXEL_HOUSE;
     public static Item PIXEL_FARM;
+    public static Item PIXEL_MOB_TRAP;
+    public static Item PIXEL_ANIMAL_RANCH;
+    public static Item PIXEL_IRON_FARM;
+    public static Item PIXEL_AUTO_FARM;
     public static Item PIXEL_TOWER;
     public static Item PIXEL_STORE_SPAWNER;
 
@@ -148,6 +152,10 @@ public final class ModRegistry {
         PIXEL_PORTAL = item("pixel_portal", PixelPortalItem::new, new Item.Properties());
         PIXEL_HOUSE = item("pixel_house", PixelHouseItem::new, new Item.Properties());
         PIXEL_FARM = item("pixel_farm", PixelFarmItem::new, new Item.Properties());
+        PIXEL_MOB_TRAP = item("pixel_mob_trap", PixelMobTrapItem::new, new Item.Properties());
+        PIXEL_ANIMAL_RANCH = item("pixel_animal_ranch", PixelAnimalRanchItem::new, new Item.Properties());
+        PIXEL_IRON_FARM = item("pixel_iron_farm", PixelIronFarmItem::new, new Item.Properties());
+        PIXEL_AUTO_FARM = item("pixel_auto_farm", PixelAutoFarmItem::new, new Item.Properties());
         PIXEL_TOWER = item("pixel_tower", PixelTowerItem::new, new Item.Properties());
         PIXEL_STORE_SPAWNER = item("pixel_store_spawner", StoreSpawnerItem::new, new Item.Properties());
 

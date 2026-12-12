@@ -214,26 +214,43 @@ public final class WaystoneManager {
 
     public static void openGui(ServerPlayer player) {
         migrateLegacyHome(player);
-        syncTo(player, true, false);
+        syncTo(player, true, false, "");
     }
 
     public static void openGuiForNew(ServerPlayer player) {
         migrateLegacyHome(player);
-        syncTo(player, true, true);
+        syncTo(player, true, true, "");
+    }
+
+    public static void openGuiForPlacement(ServerPlayer player, String waystoneId) {
+        migrateLegacyHome(player);
+        syncTo(player, true, false, waystoneId == null ? "" : waystoneId);
     }
 
     public static void syncTo(ServerPlayer player, boolean openScreen) {
-        syncTo(player, openScreen, false);
+        syncTo(player, openScreen, false, "");
     }
 
     public static void syncTo(ServerPlayer player, boolean openScreen, boolean promptNewName) {
+        syncTo(player, openScreen, promptNewName, "");
+    }
+
+    public static void syncTo(ServerPlayer player, boolean openScreen, boolean promptNewName, String requiredNameId) {
         boolean admin = PixelCommands.isCreativeOrAdmin(player);
         List<WaystoneEntry> visible = getVisibleFor(player.getStringUUID(), admin);
         ServerPlayNetworking.send(player, new WaystonePayloads.SyncWaystonesPayload(
-                visible, openScreen, admin, player.getStringUUID(), promptNewName));
+                visible, openScreen, admin, player.getStringUUID(), promptNewName, requiredNameId == null ? "" : requiredNameId));
     }
 
     public static WaystoneEntry addAtPlayer(ServerPlayer player, String requestedName, boolean global, boolean blockBound, BlockPos blockPos) {
+        return addAtPlayerInternal(player, requestedName, global, blockBound, blockPos, true);
+    }
+
+    public static WaystoneEntry addAtPlayerSilent(ServerPlayer player, String requestedName, boolean global, boolean blockBound, BlockPos blockPos) {
+        return addAtPlayerInternal(player, requestedName, global, blockBound, blockPos, false);
+    }
+
+    private static WaystoneEntry addAtPlayerInternal(ServerPlayer player, String requestedName, boolean global, boolean blockBound, BlockPos blockPos, boolean announce) {
         migrateLegacyHome(player);
         boolean admin = PixelCommands.isCreativeOrAdmin(player);
         double x = blockPos != null ? blockPos.getX() + 0.5 : player.getX();
@@ -250,11 +267,13 @@ public final class WaystoneManager {
             player.sendOverlayMessage(Component.translatable("message.backpackmod.waystone_limit", ModConfig.get().maxWaystonesPerPlayer));
             return null;
         }
-        ServerLevel level = player.level();
-        level.sendParticles(ParticleTypes.ENCHANT, x, y + 0.8, z, 28, 0.5, 0.7, 0.5, 0.12);
-        level.playSound(null, x, y, z, SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.PLAYERS, 0.85f, 1.15f);
-        player.sendSystemMessage(Component.translatable("message.backpackmod.waystone_added",
-                added.name(), Math.round(x), Math.round(y), Math.round(z)));
+        if (announce) {
+            ServerLevel level = player.level();
+            level.sendParticles(ParticleTypes.ENCHANT, x, y + 0.8, z, 28, 0.5, 0.7, 0.5, 0.12);
+            level.playSound(null, x, y, z, SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.PLAYERS, 0.85f, 1.15f);
+            player.sendSystemMessage(Component.translatable("message.backpackmod.waystone_added",
+                    added.name(), Math.round(x), Math.round(y), Math.round(z)));
+        }
         return added;
     }
 
@@ -309,8 +328,14 @@ public final class WaystoneManager {
             }
             case WaystonePayloads.ACTION_RENAME -> {
                 if (renameEntry(payload.id(), payload.text(), player.getStringUUID(), admin)) {
-                    player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                            SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, SoundSource.PLAYERS, 0.7f, 1.1f);
+                    findById(payload.id()).ifPresent(updated -> {
+                        ServerLevel level = player.level();
+                        level.sendParticles(ParticleTypes.ENCHANT, updated.x(), updated.y() + 0.8, updated.z(), 24, 0.45, 0.65, 0.45, 0.1);
+                        level.playSound(null, updated.x(), updated.y(), updated.z(),
+                                SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, SoundSource.PLAYERS, 0.8f, 1.15f);
+                        player.sendSystemMessage(Component.translatable("message.backpackmod.waystone_added",
+                                updated.name(), Math.round(updated.x()), Math.round(updated.y()), Math.round(updated.z())));
+                    });
                     syncTo(player, false);
                 }
             }
@@ -325,6 +350,28 @@ public final class WaystoneManager {
                 if (toggleGlobal(payload.id(), player.getStringUUID(), admin)) {
                     syncTo(player, false);
                 }
+            }
+            case WaystonePayloads.ACTION_CANCEL_PLACE -> {
+                findById(payload.id()).ifPresent(entry -> {
+                    if (!entry.blockBound() || !entry.canManage(player.getStringUUID(), admin)) return;
+                    removeEntry(entry.id(), player.getStringUUID(), admin);
+                    ResourceKey<Level> targetKey = ResourceKey.create(Registries.DIMENSION, Identifier.parse(entry.dimension()));
+                    ServerLevel level = player.level().getServer().getLevel(targetKey);
+                    if (level != null) {
+                        BlockPos bp = BlockPos.containing(entry.x(), entry.y() - 1.0, entry.z());
+                        if (level.getBlockState(bp).is(ModRegistry.PIXEL_WAYSTONE_BLOCK)) {
+                            level.removeBlock(bp, false);
+                            level.playSound(null, bp, SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.BLOCKS, 0.8f, 1.0f);
+                            if (!player.isCreative()) {
+                                var refund = new net.minecraft.world.item.ItemStack(ModRegistry.PIXEL_WAYSTONE_ITEM);
+                                if (!player.getInventory().add(refund)) {
+                                    player.drop(refund, false);
+                                }
+                            }
+                        }
+                    }
+                    player.sendOverlayMessage(Component.translatable("message.backpackmod.waystone_place_cancelled"));
+                });
             }
             default -> {}
         }

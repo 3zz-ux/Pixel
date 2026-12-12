@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "LHL",
+    "FMW",
+    "SCS"
+  ],
+  "key": {
+    "L": "#minecraft:logs",
+    "H": "minecraft:hay_block",
+    "F": "minecraft:spruce_fence",
+    "M": "minecraft:smoker",
+    "W": "minecraft:wheat",
+    "S": "minecraft:stone_bricks",
+    "C": "minecraft:campfire"
+  },
+  "result": {
+    "count": 1,
+    "id": "backpackmod:pixel_animal_ranch"
+  }
+}
