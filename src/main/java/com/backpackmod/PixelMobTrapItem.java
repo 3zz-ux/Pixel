@@ -2,11 +2,14 @@ package com.backpackmod;
 
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -19,23 +22,24 @@ import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
- * Pixel XP Mob Trap Item:
- * Instant classic darkroom XP Mob Grinder tower featuring:
- * - Lightproof elevated darkroom with 4 spawning pads (8x8 each)
- * - 4 directional 8-block water canals lined with open trapdoors
- * - 21-block drop chute leaving mobs at ~1-2 HP for effortless 1-hit XP kills
- * - Safe strike window (top-slab barrier blocks baby mobs & creeper line-of-sight)
- * - 4 Hoppers funneling all loot directly into an accessible Double Chest
- * - Torch-lit roof & base perimeter so spawns focus inside the darkroom
+ * Grand Pixel XP Mob Trap (Enlarged Dual-Tier Spawner + Darkroom Edition — 24 x 34 x 24):
+ * - Ground Floor: Spacious 16x16 armored Kill & Utility Hall (2 Double Chests, 4 Hoppers,
+ *   safe top-slab strike window, tinted glass viewing window, Enchanting Table, Anvil, Crafting & Grindstone).
+ * - Middle Tier (Y = 11..16): Active 4-Spawner Chamber within 16-block player activation radius!
+ *   Contains 4 real Mob Spawners (Zombie, 2x Skeleton, Creeper) suspended over inward water currents
+ *   that flush every spawned mob straight down the central 2x2 chute!
+ * - Upper Tier (Y = 22..31): Massive 24x24 Lightproof Darkroom with 4 stepped water canals,
+ *   open trapdoors, and torch/slab anti-spawn roof for bonus natural mob spawns!
  */
 public class PixelMobTrapItem extends Item {
-    private static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-9, 10, -2, 29, 0, 19);
+    private static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-11, 12, -2, 31, 0, 23);
 
     public PixelMobTrapItem(Properties properties) {
         super(properties.stacksTo(1).rarity(Rarity.RARE));
@@ -44,7 +48,7 @@ public class PixelMobTrapItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
                                 Consumer<Component> tooltip, TooltipFlag flag) {
-        tooltip.accept(Component.translatable("tooltip.backpackmod.structure_size", 20, 32, 20)
+        tooltip.accept(Component.translatable("tooltip.backpackmod.structure_size", 24, 34, 24)
                 .withStyle(ChatFormatting.AQUA));
         tooltip.accept(Component.translatable("tooltip.backpackmod.mob_trap_features")
                 .withStyle(ChatFormatting.GOLD));
@@ -77,89 +81,103 @@ public class PixelMobTrapItem extends Item {
         BlockState polishedDeepslate = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
         BlockState chiseledStone = Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
         BlockState topSlab = Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
-        BlockState bottomSlab = Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+        BlockState bottomSlab = Blocks.DEEPSLATE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
         BlockState water = Blocks.WATER.defaultBlockState();
         BlockState torch = Blocks.TORCH.defaultBlockState();
         BlockState lantern = Blocks.LANTERN.defaultBlockState();
         BlockState hangingLantern = Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
         BlockState glass = Blocks.TINTED_GLASS.defaultBlockState();
 
-        // 1. Clear space & lay sturdy foundation for the kill room base (X = -5..6, Z = 3..15)
-        for (int x = -9; x <= 10; x++) {
-            for (int z = 0; z <= 19; z++) {
-                for (int y = 0; y <= 29; y++) p.set(x, y, z, air);
-            }
-        }
-        for (int x = -5; x <= 6; x++) {
-            for (int z = 3; z <= 15; z++) {
-                p.set(x, -2, z, cobble);
-                p.set(x, -1, z, deepslateBricks);
-                boolean rim = (x == -5 || x == 6 || z == 3 || z == 15);
-                p.set(x, 0, z, rim ? polishedDeepslate : stoneBricks);
+        // 1. Clear full 24x32x24 footprint
+        for (int x = -11; x <= 12; x++) {
+            for (int z = 0; z <= 23; z++) {
+                for (int y = 0; y <= 31; y++) p.set(x, y, z, air);
             }
         }
 
-        // 2. Ground-Floor Safe XP Kill Room (X = -4..5, Z = 4..14, Y = 1..5)
-        for (int y = 1; y <= 5; y++) {
-            for (int x = -4; x <= 5; x++) {
-                for (int z = 4; z <= 14; z++) {
-                    boolean edge = (x == -4 || x == 5 || z == 4 || z == 14);
+        // 2. Grand Armored Ground-Floor Kill & Utility Hall (X = -7..8, Z = 4..19, Y = -2..6)
+        for (int x = -7; x <= 8; x++) {
+            for (int z = 4; z <= 19; z++) {
+                p.set(x, -2, z, cobble);
+                p.set(x, -1, z, deepslateBricks);
+                boolean rim = (x == -7 || x == 8 || z == 4 || z == 19);
+                boolean inlay = (x == -5 || x == 6 || z == 6 || z == 17);
+                p.set(x, 0, z, rim ? polishedDeepslate : (inlay ? deepslateBricks : stoneBricks));
+            }
+        }
+
+        // Kill Hall walls (X = -6..7, Z = 5..18, Y = 1..6)
+        for (int y = 1; y <= 6; y++) {
+            for (int x = -6; x <= 7; x++) {
+                for (int z = 5; z <= 18; z++) {
+                    boolean edge = (x == -6 || x == 7 || z == 5 || z == 18);
                     if (!edge) continue;
-                    // Front doorway arch (X = 0..1, Z = 4, Y = 1..3)
-                    if (z == 4 && (x == 0 || x == 1) && y <= 3) continue;
-                    boolean corner = (x == -4 || x == 5) && (z == 4 || z == 14);
+                    // Wide arched front entrance (X = -1..2, Z = 5, Y = 1..3)
+                    if (z == 5 && (x == 0 || x == 1) && y <= 3) continue;
+                    boolean corner = (x == -6 || x == 7) && (z == 5 || z == 18);
+                    boolean window = (y == 2 || y == 3) && ((x == -6 || x == 7) && (z == 9 || z == 10 || z == 13 || z == 14));
                     if (corner) {
                         p.set(x, y, z, deepslateBricks);
-                    } else if (y == 5) {
+                    } else if (y == 6) {
                         p.set(x, y, z, polishedDeepslate);
-                    } else if (y == 2 && (x == -4 || x == 5) && (z == 7 || z == 11)) {
+                    } else if (window) {
                         p.set(x, y, z, glass);
                     } else {
-                        p.set(x, y, z, stoneBricks);
+                        p.set(x, y, z, (y == 1) ? polishedDeepslate : stoneBricks);
                     }
                 }
             }
         }
-        // Kill room ceiling (Y = 5)
-        for (int x = -4; x <= 5; x++) {
-            for (int z = 4; z <= 14; z++) {
-                if ((x == 0 || x == 1) && (z == 9 || z == 10)) continue; // keep drop chute open
-                p.set(x, 5, z, polishedDeepslate);
+        // Kill Hall ceiling (Y = 6) with central 2x2 chute opening at (0..1, 11..12)
+        for (int x = -6; x <= 7; x++) {
+            for (int z = 5; z <= 18; z++) {
+                if ((x == 0 || x == 1) && (z == 11 || z == 12)) continue;
+                p.set(x, 6, z, polishedDeepslate);
             }
         }
-        // Warm safe lighting & utility stations inside the kill room
-        p.set(-3, 4, 6, hangingLantern);
-        p.set(4, 4, 6, hangingLantern);
-        p.set(-3, 4, 12, hangingLantern);
-        p.set(4, 4, 12, hangingLantern);
-        p.set(-1, 3, 3, lantern);
-        p.set(2, 3, 3, lantern);
-        p.set(-3, 1, 8, Blocks.CRAFTING_TABLE.defaultBlockState());
-        p.set(-3, 1, 9, Blocks.ANVIL.defaultBlockState());
-        p.set(-3, 1, 10, Blocks.FURNACE.defaultBlockState());
-        p.set(4, 1, 9, Blocks.GRINDSTONE.defaultBlockState());
-        // Corner base perimeter torches
-        p.set(-5, 1, 3, torch);
-        p.set(6, 1, 3, torch);
-        p.set(-5, 1, 15, torch);
-        p.set(6, 1, 15, torch);
 
-        // 3. 2x2 Drop Chute (X = 0..1, Z = 9..10) rising from Y = 1 to Y = 22
-        // Chute walls sit around X = -1..2, Z = 8..11
+        // Interior lighting, workstations & backup storage inside Kill Hall
+        p.set(-4, 5, 7, hangingLantern);
+        p.set(5, 5, 7, hangingLantern);
+        p.set(-4, 5, 16, hangingLantern);
+        p.set(5, 5, 16, hangingLantern);
+        p.set(-1, 3, 4, lantern);
+        p.set(2, 3, 4, lantern);
+
+        p.set(-5, 1, 9, Blocks.CRAFTING_TABLE.defaultBlockState());
+        p.set(-5, 1, 10, Blocks.ANVIL.defaultBlockState());
+        p.set(-5, 1, 11, Blocks.ENCHANTING_TABLE.defaultBlockState());
+        p.set(-5, 1, 12, Blocks.GRINDSTONE.defaultBlockState());
+        p.set(-5, 1, 13, Blocks.BLAST_FURNACE.defaultBlockState());
+
+        // Backup storage barrels along east wall
+        for (int z = 9; z <= 14; z++) {
+            p.set(6, 1, z, Blocks.BARREL.defaultBlockState());
+        }
+
+        // Exterior base perimeter torches
+        p.set(-7, 1, 4, torch);
+        p.set(8, 1, 4, torch);
+        p.set(-7, 1, 19, torch);
+        p.set(8, 1, 19, torch);
+
+        // 3. Central 2x2 Reinforced Drop Chute (X = 0..1, Z = 11..12) rising from Y = 1 to Y = 22
+        // Chute walls sit at X = -1..2, Z = 10..13 (opened at Middle Spawner Chamber Y = 11..16!)
         for (int y = 1; y <= 22; y++) {
+            if (y >= 11 && y <= 16) continue; // open inside the 4-Spawner Chamber!
             for (int x = -1; x <= 2; x++) {
-                for (int z = 8; z <= 11; z++) {
-                    boolean inside = (x == 0 || x == 1) && (z == 9 || z == 10);
+                for (int z = 10; z <= 13; z++) {
+                    boolean inside = (x == 0 || x == 1) && (z == 11 || z == 12);
                     if (inside) continue;
-                    boolean corner = (x == -1 || x == 2) && (z == 8 || z == 11);
-                    if (y == 1 && z == 8 && (x == 0 || x == 1)) continue; // Double Chest goes here
-                    if (y == 2 && z == 8 && (x == 0 || x == 1)) {
-                        // Top slab creates safe 0.5-block strike window at mob feet!
+                    boolean corner = (x == -1 || x == 2) && (z == 10 || z == 13);
+                    if (y == 1 && z == 10 && (x == 0 || x == 1)) continue; // Primary Double Chest
+                    if (y == 2 && z == 10 && (x == 0 || x == 1)) {
+                        // Safe 0.5-block strike slit at mob feet
                         p.set(x, y, z, topSlab);
                         continue;
                     }
-                    if (y == 3 && z == 8 && (x == 0 || x == 1)) {
-                        // Tinted glass lets player watch mobs drop without letting light inside!
+                    if (y == 3 && z == 10 && (x == 0 || x == 1)) {
+                        // Tinted glass viewing window (zero light leak!)
                         p.set(x, y, z, glass);
                         continue;
                     }
@@ -168,55 +186,137 @@ public class PixelMobTrapItem extends Item {
             }
         }
 
-        // Collection Double Chest at (0..1, 1, 8) + 4 Hoppers under the chute feeding into it!
-        p.set(0, 1, 8, Blocks.CHEST.defaultBlockState()
+        // Dual Collection Double Chests (Primary at Z=10, Overflow at Z=9 fed via lower hoppers)
+        p.set(0, 1, 10, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.NORTH)
                 .setValue(ChestBlock.TYPE, ChestType.RIGHT));
-        p.set(1, 1, 8, Blocks.CHEST.defaultBlockState()
+        p.set(1, 1, 10, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.NORTH)
                 .setValue(ChestBlock.TYPE, ChestType.LEFT));
 
         BlockState hopperNorth = Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.NORTH);
-        p.set(0, 1, 9, hopperNorth);
-        p.set(1, 1, 9, hopperNorth);
-        p.set(0, 1, 10, hopperNorth);
-        p.set(1, 1, 10, hopperNorth);
+        p.set(0, 1, 11, hopperNorth);
+        p.set(1, 1, 11, hopperNorth);
+        p.set(0, 1, 12, hopperNorth);
+        p.set(1, 1, 12, hopperNorth);
 
-        // 4. Elevated Darkroom Spawning Chamber (X = -9..10, Z = 0..19, Y = 22..27)
+        // 4. MIDDLE TIER — Active 4-Spawner Chamber (X = -6..7, Z = 5..18, Y = 10..17)
+        // Positioned 11-13 blocks from the Kill Hall so ALL 4 Mob Spawners run continuously at full speed!
+        for (int x = -6; x <= 7; x++) {
+            for (int z = 5; z <= 18; z++) {
+                boolean chuteHole = (x == 0 || x == 1) && (z == 11 || z == 12);
+                if (!chuteHole) {
+                    p.set(x, 10, z, deepslateBricks); // solid lightproof floor
+                }
+                if (!chuteHole) {
+                    p.set(x, 17, z, deepslateBricks); // solid lightproof ceiling
+                }
+            }
+        }
+        // Lightproof outer walls of Spawner Chamber (Y = 11..16)
+        for (int y = 11; y <= 16; y++) {
+            for (int x = -6; x <= 7; x++) {
+                for (int z = 5; z <= 18; z++) {
+                    boolean edge = (x == -6 || x == 7 || z == 5 || z == 18);
+                    if (!edge) continue;
+                    boolean corner = (x == -6 || x == 7) && (z == 5 || z == 18);
+                    p.set(x, y, z, corner ? polishedDeepslate : deepslateBricks);
+                }
+            }
+        }
+        // Stepped inward-flowing water floor inside the 12x12 Spawner Chamber (X = -5..6, Z = 6..17):
+        // Outer ring (X = -5, 6 or Z = 6, 17) raised at Y = 11 with water sources at Y = 12 pushing everything inward!
+        for (int x = -5; x <= 6; x++) {
+            for (int z = 6; z <= 17; z++) {
+                boolean outerRing = (x == -5 || x == 6 || z == 6 || z == 17);
+                if (outerRing) {
+                    p.set(x, 11, z, stoneBricks);
+                    p.set(x, 12, z, water);
+                }
+            }
+        }
+        // Keep central 2x2 chute completely clear inside the spawner chamber & place 4 Real Mob Spawners!
+        // Each spawner sits at Y = 13 (hovering above water) with a slab cap at Y = 14 so mobs never stand on top!
+        placeSpawner(p, -3, 13, 8, EntityTypes.ZOMBIE);
+        p.set(-3, 14, 8, bottomSlab);
+
+        placeSpawner(p, 4, 13, 8, EntityTypes.SKELETON);
+        p.set(4, 14, 8, bottomSlab);
+
+        placeSpawner(p, -3, 13, 15, EntityTypes.CREEPER);
+        p.set(-3, 14, 15, bottomSlab);
+
+        placeSpawner(p, 4, 13, 15, EntityTypes.SKELETON);
+        p.set(4, 14, 15, bottomSlab);
+
+        // 5. UPPER TIER — Massive 24x24 Lightproof Darkroom (X = -11..12, Z = 0..23, Y = 22..30)
         // Channel floor at Y = 22
-        for (int x = -9; x <= 10; x++) {
-            for (int z = 0; z <= 19; z++) {
-                boolean chuteHole = (x == 0 || x == 1) && (z == 9 || z == 10);
+        for (int x = -11; x <= 12; x++) {
+            for (int z = 0; z <= 23; z++) {
+                boolean chuteHole = (x == 0 || x == 1) && (z == 11 || z == 12);
                 if (chuteHole) continue;
-                boolean inCross = ((x == 0 || x == 1) || (z == 9 || z == 10));
-                boolean outerWall = (x == -9 || x == 10 || z == 0 || z == 19);
+                boolean inCross = ((x == 0 || x == 1) || (z == 11 || z == 12));
+                boolean outerWall = (x == -11 || x == 12 || z == 0 || z == 23);
                 if (inCross || outerWall) {
                     p.set(x, 22, z, cobble);
                 }
             }
         }
-        // Solid outer lightproof walls (Y = 23..27)
-        for (int y = 23; y <= 27; y++) {
-            for (int x = -9; x <= 10; x++) {
-                for (int z = 0; z <= 19; z++) {
-                    boolean outerWall = (x == -9 || x == 10 || z == 0 || z == 19);
+        // Tall solid outer walls (Y = 23..30)
+        for (int y = 23; y <= 30; y++) {
+            for (int x = -11; x <= 12; x++) {
+                for (int z = 0; z <= 23; z++) {
+                    boolean outerWall = (x == -11 || x == 12 || z == 0 || z == 23);
                     if (!outerWall) continue;
-                    boolean corner = (x == -9 || x == 10) && (z == 0 || z == 19);
-                    p.set(x, y, z, corner ? deepslateBricks : ((y == 27) ? polishedDeepslate : cobble));
+                    boolean corner = (x == -11 || x == 12) && (z == 0 || z == 23);
+                    p.set(x, y, z, corner ? deepslateBricks : ((y == 30) ? polishedDeepslate : stoneBricks));
                 }
             }
         }
 
-        // Four 8x8 Spawning Pads at Y = 24 (solid floor under Y = 23..24 so completely dark)
-        for (int x = -8; x <= 9; x++) {
-            for (int z = 1; z <= 18; z++) {
-                if (x == 0 || x == 1 || z == 9 || z == 10) continue; // keep 4 water canals open
+        // Four huge 10x10 Spawning Pads at Y = 24 (X = -10..-1 & 2..11, Z = 1..10 & 13..22)
+        for (int x = -10; x <= 11; x++) {
+            for (int z = 1; z <= 22; z++) {
+                if (x == 0 || x == 1 || z == 11 || z == 12) continue;
                 p.set(x, 23, z, cobble);
                 p.set(x, 24, z, stoneBricks);
             }
         }
 
-        // Open Trapdoors lining all 4 water canals at Y = 24 (tricks mob AI into walking off!)
+        // Stepped 10-block Water Canals (outer 2 blocks raised to Y = 23 floor so water flows 2 + drops + 8 = exact 10 blocks!)
+        // West ledge (-10..-9, 23, 11..12) + water sources at (-10, 24, 11..12)
+        for (int x = -10; x <= -9; x++) {
+            p.set(x, 23, 11, cobble);
+            p.set(x, 23, 12, cobble);
+        }
+        p.set(-10, 24, 11, water);
+        p.set(-10, 24, 12, water);
+
+        // East ledge (10..11, 23, 11..12) + water sources at (11, 24, 11..12)
+        for (int x = 10; x <= 11; x++) {
+            p.set(x, 23, 11, cobble);
+            p.set(x, 23, 12, cobble);
+        }
+        p.set(11, 24, 11, water);
+        p.set(11, 24, 12, water);
+
+        // North ledge (0..1, 23, 1..2) + water sources at (0..1, 24, 1)
+        for (int z = 1; z <= 2; z++) {
+            p.set(0, 23, z, cobble);
+            p.set(1, 23, z, cobble);
+        }
+        p.set(0, 24, 1, water);
+        p.set(1, 24, 1, water);
+
+        // South ledge (0..1, 23, 21..22) + water sources at (0..1, 24, 22)
+        for (int z = 21; z <= 22; z++) {
+            p.set(0, 23, z, cobble);
+            p.set(1, 23, z, cobble);
+        }
+        p.set(0, 24, 22, water);
+        p.set(1, 24, 22, water);
+
+        // Open Trapdoors lining the lower 8-block canal edges at Y = 24
         BlockState tdNorth = Blocks.OAK_TRAPDOOR.defaultBlockState()
                 .setValue(TrapDoorBlock.FACING, Direction.NORTH)
                 .setValue(TrapDoorBlock.HALF, Half.TOP)
@@ -234,43 +334,40 @@ public class PixelMobTrapItem extends Item {
                 .setValue(TrapDoorBlock.HALF, Half.TOP)
                 .setValue(TrapDoorBlock.OPEN, true);
 
-        // Along West & East canals (Z = 9 and Z = 10), trapdoors attached to pads at Z = 8 and Z = 11
         for (int x = -8; x <= -1; x++) {
-            p.set(x, 24, 9, tdSouth);
-            p.set(x, 24, 10, tdNorth);
+            p.set(x, 24, 11, tdSouth);
+            p.set(x, 24, 12, tdNorth);
         }
         for (int x = 2; x <= 9; x++) {
-            p.set(x, 24, 9, tdSouth);
-            p.set(x, 24, 10, tdNorth);
+            p.set(x, 24, 11, tdSouth);
+            p.set(x, 24, 12, tdNorth);
         }
-        // Along North & South canals (X = 0 and X = 1), trapdoors attached to pads at X = -1 and X = 2
-        for (int z = 1; z <= 8; z++) {
+        for (int z = 3; z <= 10; z++) {
             p.set(0, 24, z, tdEast);
             p.set(1, 24, z, tdWest);
         }
-        for (int z = 11; z <= 18; z++) {
+        for (int z = 13; z <= 20; z++) {
             p.set(0, 24, z, tdEast);
             p.set(1, 24, z, tdWest);
         }
 
-        // 4 Water Source pairs at the far ends of the 8-block canals (Y = 23)
-        // Each flows exactly 8 blocks and stops cleanly right at the 2x2 drop chute!
-        p.set(-8, 23, 9, water);
-        p.set(-8, 23, 10, water);
-        p.set(9, 23, 9, water);
-        p.set(9, 23, 10, water);
-        p.set(0, 23, 1, water);
-        p.set(1, 23, 1, water);
-        p.set(0, 23, 18, water);
-        p.set(1, 23, 18, water);
-
-        // Lightproof Roof at Y = 27 + Anti-spawn Slabs & Torches on top (Y = 28)
-        for (int x = -9; x <= 10; x++) {
-            for (int z = 0; z <= 19; z++) {
-                p.set(x, 27, z, deepslateBricks);
-                boolean torchSpot = ((x + 9) % 4 == 1) && (z % 4 == 1);
-                p.set(x, 28, z, torchSpot ? torch : bottomSlab);
+        // Lightproof Roof at Y = 30 + Anti-spawn Slabs & Torches on top (Y = 31)
+        for (int x = -11; x <= 12; x++) {
+            for (int z = 0; z <= 23; z++) {
+                p.set(x, 30, z, deepslateBricks);
+                boolean torchSpot = ((x + 11) % 4 == 1) && (z % 4 == 1);
+                p.set(x, 31, z, torchSpot ? torch : bottomSlab);
             }
+        }
+    }
+
+    private static void placeSpawner(StructureBuilder.Placer p, int dx, int dy, int dz, EntityType<?> entityType) {
+        p.set(dx, dy, dz, Blocks.SPAWNER.defaultBlockState());
+        BlockPos wp = p.worldPos(dx, dy, dz);
+        if (p.level().getBlockEntity(wp) instanceof SpawnerBlockEntity spawner) {
+            spawner.setEntityId(entityType, p.level().getRandom());
+            spawner.setChanged();
+            p.level().sendBlockUpdated(wp, spawner.getBlockState(), spawner.getBlockState(), 3);
         }
     }
 }

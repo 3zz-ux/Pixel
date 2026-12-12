@@ -55,6 +55,8 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(TradePayloads.TradeActionPayload.TYPE, TradePayloads.TradeActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ClaimPayloads.SyncClaimPayload.TYPE, ClaimPayloads.SyncClaimPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ClaimPayloads.ClaimActionPayload.TYPE, ClaimPayloads.ClaimActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ClaimPayloads.SyncVisibleBordersPayload.TYPE, ClaimPayloads.SyncVisibleBordersPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ClaimPayloads.SyncClientPerfPayload.TYPE, ClaimPayloads.SyncClientPerfPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -70,6 +72,8 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> TradeManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(ClaimPayloads.ClaimActionPayload.TYPE,
                 (payload, ctx) -> ClaimManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(ClaimPayloads.SyncClientPerfPayload.TYPE,
+                (payload, ctx) -> ClaimManager.updateClientPerf(ctx.player(), payload.borderViewChunks(), payload.particleDensity()));
 
         // World persistence lifecycle for Waystones, Pixel Shop/Market, & Land Claims
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -88,8 +92,10 @@ public class BackpackMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 PixelCommands.register(dispatcher));
 
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-                PixelShopManager.notifyPendingOnJoin(handler.player));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            PixelShopManager.notifyPendingOnJoin(handler.player);
+            ClaimManager.syncVisibleBordersTo(handler.player);
+        });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ServerPlayer sp = handler.player;
@@ -226,7 +232,6 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_FARM);
             out.accept(ModRegistry.PIXEL_MOB_TRAP);
             out.accept(ModRegistry.PIXEL_ANIMAL_RANCH);
-            out.accept(ModRegistry.PIXEL_IRON_FARM);
             out.accept(ModRegistry.PIXEL_AUTO_FARM);
             out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);

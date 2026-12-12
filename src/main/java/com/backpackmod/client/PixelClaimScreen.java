@@ -12,6 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -100,9 +101,18 @@ public class PixelClaimScreen extends Screen {
         int x = panelX();
         int y = panelY();
 
-        // Close button
+        // Close button + quick Client Performance shortcut button
         addRenderableWidget(Button.builder(Component.literal("✕").withStyle(ChatFormatting.RED), b -> onClose())
                 .bounds(x + PANEL_W - 22, y + 5, 16, 16)
+                .build());
+        addRenderableWidget(Button.builder(Component.literal("⚡").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                        b -> {
+                            if (this.minecraft != null) {
+                                this.minecraft.gui.setScreen(new PixelPerfScreen(this));
+                            }
+                        })
+                .bounds(x + PANEL_W - 42, y + 5, 16, 16)
+                .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.perf_open_tip")))
                 .build());
 
         // 4 Top Tabs
@@ -367,7 +377,7 @@ public class PixelClaimScreen extends Screen {
 
         PixelUiTheme.drawWindow(g, x, y, PANEL_W, PANEL_H, HEADER_H);
         PixelUiTheme.drawHeaderTitle(g, this.font, new ItemStack(ModRegistry.PIXEL_LAND_CLAIM), this.title, x, y);
-        PixelUiTheme.drawCoinPill(g, this.font, data.coinBalance(), x + PANEL_W - 28, y + 5);
+        PixelUiTheme.drawCoinPill(g, this.font, data.coinBalance(), x + PANEL_W - 48, y + 5);
 
         // Active tab glowing underline
         int tabY = y + 31;

@@ -15,6 +15,8 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -24,10 +26,14 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Renders color-coded block outlines for Hammer AOE (white), Vein Miner (aqua), and Tree Capitator (green).
+ * Includes smart crosshair-target caching and client-side performance limits via {@link PixelClientPerfConfig}
+ * so multi-block BFS previews never re-run unnecessarily at 60-240 FPS.
  */
 public final class HammerOutlineRenderer {
     private record OutlineBlock(BlockPos pos, VoxelShape shape) {}
     private record OutlinePayload(int colorArgb, List<OutlineBlock> blocks) {}
+
+    private static final int REDUCED_OUTLINE_LIMIT = 24;
 
     private static final RenderStateDataKey<OutlinePayload> HAMMER_OUTLINE_KEY =
             RenderStateDataKey.create(() -> "backpackmod:hammer_outline");
@@ -36,8 +42,26 @@ public final class HammerOutlineRenderer {
     private static final int COLOR_VEIN_ARGB = 0xFF55FFFF;
     private static final int COLOR_TREE_ARGB = 0xFF55FF55;
 
+    // Smart frame-to-frame preview cache (eliminates repeated Vein/Tree BFS every rendered frame)
+    private static BlockPos cachedTargetPos;
+    private static Direction cachedFace;
+    private static Item cachedItem;
+    private static boolean cachedSneaking;
+    private static PixelClientPerfConfig.OutlineMode cachedMode;
+    private static long cachedGameTime = Long.MIN_VALUE;
+    private static OutlinePayload cachedPayload;
+
+    public static void clearCache() {
+        cachedTargetPos = null;
+        cachedPayload = null;
+        cachedGameTime = Long.MIN_VALUE;
+    }
+
     public static void register() {
         LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((context, hitResult) -> {
+            PixelClientPerfConfig.OutlineMode outlineMode = PixelClientPerfConfig.get().outlineMode;
+            if (outlineMode == PixelClientPerfConfig.OutlineMode.OFF) return;
+
             BlockOutlineRenderState outlineState = context.levelState().blockOutlineRenderState;
             if (outlineState == null) return;
             if (!(hitResult instanceof BlockHitResult blockHit) || blockHit.getType() != HitResult.Type.BLOCK) return;
@@ -49,11 +73,11 @@ public final class HammerOutlineRenderer {
             if (tool.isEmpty()) return;
 
             ClientLevel level = context.level();
+            BlockPos target = blockHit.getBlockPos();
 
             // Live Pixel Area Flattener selection box preview
             if (tool.getItem() instanceof com.backpackmod.PixelFlattenerItem) {
                 BlockPos pos1 = tool.get(com.backpackmod.ModRegistry.FLATTENER_POS);
-                BlockPos target = blockHit.getBlockPos();
                 if (pos1 != null) {
                     var box = com.backpackmod.PixelFlattenerItem.computeBox(pos1, target, level.getMaxY() - 1);
                     int dx = box.maxX() - box.minX() + 1;
@@ -71,13 +95,43 @@ public final class HammerOutlineRenderer {
                 return;
             }
 
-            BreakActions.PreviewResult preview = BreakActions.previewTargets(
-                    level, player, blockHit.getBlockPos(), blockHit.getDirection(), tool);
+            Direction face = blockHit.getDirection();
+            Item item = tool.getItem();
+            boolean sneaking = player.isShiftKeyDown();
+            long gameTime = level.getGameTime();
+
+            if (target.equals(cachedTargetPos)
+                    && face == cachedFace
+                    && item == cachedItem
+                    && sneaking == cachedSneaking
+                    && outlineMode == cachedMode
+                    && (gameTime - cachedGameTime) >= 0
+                    && (gameTime - cachedGameTime) <= 4) {
+                if (cachedPayload != null && !cachedPayload.blocks().isEmpty()) {
+                    outlineState.setData(HAMMER_OUTLINE_KEY, cachedPayload);
+                }
+                return;
+            }
+
+            cachedTargetPos = target.immutable();
+            cachedFace = face;
+            cachedItem = item;
+            cachedSneaking = sneaking;
+            cachedMode = outlineMode;
+            cachedGameTime = gameTime;
+            cachedPayload = null;
+
+            BreakActions.PreviewResult preview = BreakActions.previewTargets(level, player, target, face, tool);
             if (preview.mode() == BreakActions.PreviewMode.NONE || preview.targets().isEmpty()) return;
 
+            int cap = (outlineMode == PixelClientPerfConfig.OutlineMode.REDUCED)
+                    ? REDUCED_OUTLINE_LIMIT
+                    : preview.targets().size();
+
             CollisionContext collisionContext = CollisionContext.of(context.camera().entity());
-            List<OutlineBlock> entries = new ArrayList<>(preview.targets().size());
+            List<OutlineBlock> entries = new ArrayList<>(Math.min(cap, preview.targets().size()));
             for (BlockPos targetPos : preview.targets()) {
+                if (entries.size() >= cap) break;
                 VoxelShape shape = level.getBlockState(targetPos).getShape(level, targetPos, collisionContext);
                 if (!shape.isEmpty()) {
                     entries.add(new OutlineBlock(targetPos.immutable(), shape));
@@ -89,7 +143,8 @@ public final class HammerOutlineRenderer {
                     case TREE_CAPITATOR -> COLOR_TREE_ARGB;
                     default -> COLOR_HAMMER_ARGB;
                 };
-                outlineState.setData(HAMMER_OUTLINE_KEY, new OutlinePayload(color, List.copyOf(entries)));
+                cachedPayload = new OutlinePayload(color, List.copyOf(entries));
+                outlineState.setData(HAMMER_OUTLINE_KEY, cachedPayload);
             }
         });
 
