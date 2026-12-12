@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -11,65 +12,122 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Hammer AOE, Tree Capitator and Vein Miner. Extra blocks are broken without costing tool durability. */
+/** Hammer AOE, Tree Capitator (with Fast Leaf Decay & Auto-Replant), and Vein Miner. */
 public final class BreakActions {
     private static final TagKey<Block> ORES = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("c", "ores"));
+    private static final int MAX_FAST_LEAVES = 256;
+
+    public enum PreviewMode {
+        NONE,
+        HAMMER_AOE,
+        VEIN_MINER,
+        TREE_CAPITATOR
+    }
+
+    public record PreviewResult(PreviewMode mode, List<BlockPos> targets) {
+        public static final PreviewResult EMPTY = new PreviewResult(PreviewMode.NONE, List.of());
+    }
 
     /** PlayerBlockBreakEvents.BEFORE: return false to cancel the vanilla break (we handled it). */
     public static boolean before(Level level, Player player, BlockPos pos, BlockState state, BlockEntity be) {
         if (!(level instanceof ServerLevel sl) || !(player instanceof ServerPlayer sp)) return true;
         ItemStack tool = sp.getMainHandItem();
+        ModConfig cfg = ModConfig.get();
 
         if (sp.isShiftKeyDown() && canBreak(sl, sp, pos, state, tool)) {
-            if (state.is(BlockTags.LOGS) && tool.is(ItemTags.AXES)) {       // Tree Capitator
-                for (BlockPos f : findChain(sl, sp, pos, tool, s -> s.is(BlockTags.LOGS), 128)) {
+            if (state.is(BlockTags.LOGS) && tool.is(ItemTags.AXES)) { // Tree Capitator
+                Block logBlock = state.getBlock();
+                List<BlockPos> logs = findChain(sl, sp, pos, tool, s -> s.is(BlockTags.LOGS), cfg.treeCapitatorMaxLogs);
+                List<BlockPos> stumps = findStumpPositions(sl, logs);
+
+                for (BlockPos f : logs) {
                     breakNoDamage(sl, sp, f, tool);
+                }
+
+                if (cfg.treeCapitatorFastLeafDecay) {
+                    breakConnectedLeaves(sl, sp, logs, tool);
+                }
+
+                if (cfg.treeCapitatorAutoReplant && !stumps.isEmpty()) {
+                    tryAutoReplant(sl, sp, logBlock, stumps);
                 }
                 return false;
             }
-            if (state.is(ORES) && tool.is(ItemTags.PICKAXES)) {             // Vein Miner (pickaxe or hammer)
+            if (state.is(ORES) && tool.is(ItemTags.PICKAXES)) { // Vein Miner (pickaxe or hammer)
                 Block ore = state.getBlock();
-                for (BlockPos f : findChain(sl, sp, pos, tool, s -> s.is(ore), 64)) {
+                for (BlockPos f : findChain(sl, sp, pos, tool, s -> s.is(ore), cfg.veinMinerMaxBlocks)) {
                     breakNoDamage(sl, sp, f, tool);
                 }
                 return false;
             }
         }
 
-        if (tool.getItem() instanceof HammerItem h && h.size() > 1) {       // Hammer AOE
-            for (BlockPos p : findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, h.size(), false)) {
+        int aoe = aoeSize(tool);
+        if (aoe > 1) { // Hammer or Excavator AOE
+            for (BlockPos p : findHammerAreaTargets(sl, sp, pos, face(sp, pos), tool, aoe, false)) {
                 breakNoDamage(sl, sp, p, tool);
             }
         }
         return true; // origin block breaks normally (Fortune / Silk Touch apply via the tool)
     }
 
-    /** Computes the blocks that will break if {@code player} mines {@code pos} (struck on {@code face}) with {@code tool}. */
-    public static List<BlockPos> previewHammerTargets(Level level, Player player, BlockPos pos, Direction face, ItemStack tool) {
-        if (!(tool.getItem() instanceof HammerItem h) || h.size() <= 1) return List.of();
-        BlockState state = level.getBlockState(pos);
-        if (state.isAir() || !level.mayInteract(player, pos)) return List.of();
+    public static int aoeSize(ItemStack tool) {
+        if (tool.getItem() instanceof HammerItem h) return h.size();
+        if (tool.getItem() instanceof ExcavatorItem e) return e.size();
+        return 1;
+    }
 
-        if (player.isShiftKeyDown() && canBreak(level, player, pos, state, tool)
-                && state.is(ORES) && tool.is(ItemTags.PICKAXES)) {
-            Block ore = state.getBlock();
-            return findChain(level, player, pos, tool, s -> s.is(ore), 64);
+    /** Computes preview targets and mode for Hammers, Excavators, Vein Miner (Shift + Pickaxe), and Tree Capitator (Shift + Axe). */
+    public static PreviewResult previewTargets(Level level, Player player, BlockPos pos, Direction face, ItemStack tool) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || !level.mayInteract(player, pos)) return PreviewResult.EMPTY;
+        ModConfig cfg = ModConfig.get();
+
+        if (player.isShiftKeyDown() && canBreak(level, player, pos, state, tool)) {
+            if (state.is(BlockTags.LOGS) && tool.is(ItemTags.AXES)) {
+                return new PreviewResult(PreviewMode.TREE_CAPITATOR,
+                        findChain(level, player, pos, tool, s -> s.is(BlockTags.LOGS), cfg.treeCapitatorMaxLogs));
+            }
+            if (state.is(ORES) && tool.is(ItemTags.PICKAXES)) {
+                Block ore = state.getBlock();
+                return new PreviewResult(PreviewMode.VEIN_MINER,
+                        findChain(level, player, pos, tool, s -> s.is(ore), cfg.veinMinerMaxBlocks));
+            }
         }
 
-        return findHammerAreaTargets(level, player, pos, face, tool, h.size(), true);
+        int aoe = aoeSize(tool);
+        if (aoe > 1) {
+            if (cfg.hammerAlwaysOutline || player.isShiftKeyDown()) {
+                return new PreviewResult(PreviewMode.HAMMER_AOE,
+                        findHammerAreaTargets(level, player, pos, face, tool, aoe, true));
+            }
+        }
+
+        return PreviewResult.EMPTY;
+    }
+
+    /** Kept for compatibility with any caller expecting just the target list. */
+    public static List<BlockPos> previewHammerTargets(Level level, Player player, BlockPos pos, Direction face, ItemStack tool) {
+        return previewTargets(level, player, pos, face, tool).targets();
     }
 
     private static List<BlockPos> findHammerAreaTargets(Level level, Player player, BlockPos pos, Direction face,
-            ItemStack tool, int size, boolean includeOrigin) {
+                                                        ItemStack tool, int size, boolean includeOrigin) {
         List<BlockPos> targets = new ArrayList<>();
         if (includeOrigin) {
             BlockState originState = level.getBlockState(pos);
@@ -86,6 +144,108 @@ public final class BreakActions {
             }
         }
         return targets;
+    }
+
+    /** Clears non-persistent leaves adjacent to felled logs (up to 4 hops away, bounded by MAX_FAST_LEAVES). */
+    private static void breakConnectedLeaves(ServerLevel level, ServerPlayer player, List<BlockPos> logs, ItemStack tool) {
+        Set<BlockPos> visited = new HashSet<>(logs);
+        ArrayDeque<Map.Entry<BlockPos, Integer>> queue = new ArrayDeque<>();
+        for (BlockPos log : logs) {
+            queue.add(Map.entry(log, 0));
+        }
+
+        List<BlockPos> leavesToBreak = new ArrayList<>();
+        while (!queue.isEmpty() && leavesToBreak.size() < MAX_FAST_LEAVES) {
+            var entry = queue.poll();
+            BlockPos cur = entry.getKey();
+            int dist = entry.getValue();
+            if (dist >= 4) continue;
+
+            for (Direction dir : Direction.values()) {
+                BlockPos next = cur.relative(dir);
+                if (!visited.add(next)) continue;
+                BlockState ns = level.getBlockState(next);
+                if (!ns.is(BlockTags.LEAVES)) continue;
+                if (ns.hasProperty(LeavesBlock.PERSISTENT) && ns.getValue(LeavesBlock.PERSISTENT)) continue;
+                if (!level.mayInteract(player, next)) continue;
+
+                leavesToBreak.add(next);
+                queue.add(Map.entry(next, dist + 1));
+                if (leavesToBreak.size() >= MAX_FAST_LEAVES) break;
+            }
+        }
+
+        for (BlockPos leafPos : leavesToBreak) {
+            BlockState ls = level.getBlockState(leafPos);
+            if (ls.isAir()) continue;
+            if (!player.isCreative()) {
+                // Drop natural leaf loot (saplings, apples, sticks) without Silk Touching leaves
+                Block.dropResources(ls, level, leafPos, null, player, ItemStack.EMPTY);
+            }
+            level.destroyBlock(leafPos, false, player);
+        }
+    }
+
+    /** Finds the lowest log block(s) sitting directly on soil (supports 1x1 and 2x2 trunks). */
+    private static List<BlockPos> findStumpPositions(ServerLevel level, List<BlockPos> logs) {
+        if (logs.isEmpty()) return List.of();
+        int minY = Integer.MAX_VALUE;
+        for (BlockPos p : logs) {
+            if (p.getY() < minY) minY = p.getY();
+        }
+        List<BlockPos> stumps = new ArrayList<>();
+        for (BlockPos p : logs) {
+            if (p.getY() != minY) continue;
+            BlockState below = level.getBlockState(p.below());
+            if (below.is(BlockTags.DIRT) || below.is(Blocks.MOSS_BLOCK) || below.is(Blocks.MUD)) {
+                stumps.add(p);
+            }
+        }
+        return stumps;
+    }
+
+    private static void tryAutoReplant(ServerLevel level, ServerPlayer player, Block logBlock, List<BlockPos> stumps) {
+        Identifier logId = BuiltInRegistries.BLOCK.getKey(logBlock);
+        if (!"minecraft".equals(logId.getNamespace())) return;
+        String saplingPath = TreeSaplingMatcher.saplingPathForLogPath(logId.getPath());
+        if (saplingPath == null) return;
+
+        Block saplingBlock = BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("minecraft", saplingPath));
+        if (saplingBlock == null || saplingBlock == Blocks.AIR) return;
+        Item saplingItem = saplingBlock.asItem();
+
+        for (BlockPos stump : stumps) {
+            if (!level.getBlockState(stump).isAir()) continue;
+            if (!saplingBlock.defaultBlockState().canSurvive(level, stump)) continue;
+
+            if (player.isCreative() || consumeSapling(level, player, stump, saplingItem)) {
+                level.setBlockAndUpdate(stump, saplingBlock.defaultBlockState());
+            }
+        }
+    }
+
+    private static boolean consumeSapling(ServerLevel level, ServerPlayer player, BlockPos stump, Item saplingItem) {
+        // 1. Prefer a dropped sapling entity right around the felled tree
+        AABB search = new AABB(stump).inflate(8.0, 12.0, 8.0);
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, search,
+                ie -> ie.isAlive() && ie.getItem().is(saplingItem))) {
+            ItemStack st = entity.getItem();
+            st.shrink(1);
+            if (st.isEmpty()) entity.discard();
+            else entity.setItem(st);
+            return true;
+        }
+        // 2. Otherwise consume 1 sapling from player's inventory
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack st = inv.getItem(i);
+            if (st.is(saplingItem)) {
+                st.shrink(1);
+                inv.setItem(i, st.isEmpty() ? ItemStack.EMPTY : st);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Direction face(ServerPlayer p, BlockPos pos) {
@@ -106,12 +266,16 @@ public final class BreakActions {
         while (!queue.isEmpty() && found.size() < max) {
             BlockPos c = queue.poll();
             found.add(c);
-            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dy == 0 && dz == 0) continue;
-                BlockPos n = c.offset(dx, dy, dz);
-                if (!seen.add(n)) continue;
-                BlockState s = l.getBlockState(n);
-                if (match.test(s) && canBreak(l, p, n, s, tool)) queue.add(n);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        BlockPos n = c.offset(dx, dy, dz);
+                        if (!seen.add(n)) continue;
+                        BlockState s = l.getBlockState(n);
+                        if (match.test(s) && canBreak(l, p, n, s, tool)) queue.add(n);
+                    }
+                }
             }
         }
         return found;
@@ -125,5 +289,6 @@ public final class BreakActions {
         if (!p.isCreative()) Block.dropResources(s, l, pos, be, p, tool); // also spawns ore XP
         l.destroyBlock(pos, false, p);
     }
+
     private BreakActions() {}
 }

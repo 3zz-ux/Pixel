@@ -1,15 +1,19 @@
 package com.backpackmod.client;
 
+import com.backpackmod.BackpackFilterPayloads;
 import com.backpackmod.BackpackMod;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
+import com.backpackmod.ShopPayloads;
+import com.backpackmod.TradePayloads;
+import com.backpackmod.WaystonePayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -22,6 +26,7 @@ public class BackpackClient implements ClientModInitializer {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(BackpackMod.id("backpack"), "main");
     private static KeyMapping openKey;
     private static KeyMapping nightVisionKey;
+    private static KeyMapping hudToggleKey;
     private static boolean nightVisionActive = false;
 
     public static boolean isNightVisionActive() {
@@ -33,10 +38,50 @@ public class BackpackClient implements ClientModInitializer {
         MenuScreens.register(ModRegistry.BACKPACK_MENU, BackpackScreen::new);
         ModelLayerRegistry.registerModelLayer(LAYER, BackpackModel::createLayer);
 
+        // S2C receivers: Backpack Magnet Filter, Waystones, Pixel Shop, Pixel Trade
+        ClientPlayNetworking.registerGlobalReceiver(BackpackFilterPayloads.SyncFilterPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    if (ctx.client().gui.screen() instanceof BackpackScreen bs) {
+                        bs.updateMagnetFilter(payload.ignoredIds());
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(WaystonePayloads.SyncWaystonesPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof WaystoneScreen ws) {
+                        ws.updateData(payload.entries(), payload.canAdmin(), payload.playerUuid(), payload.promptNewName());
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new WaystoneScreen(
+                                payload.entries(), payload.canAdmin(), payload.playerUuid(), payload.promptNewName()));
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(ShopPayloads.SyncShopPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelShopScreen shop) {
+                        shop.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelShopScreen(payload));
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(TradePayloads.SyncTradePayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelTradeScreen ts) {
+                        ts.updateData(payload);
+                    } else if (payload.openScreen() && !payload.closeScreen()) {
+                        mc.gui.setScreen(new PixelTradeScreen(payload));
+                    }
+                }));
+
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.open", InputConstants.KEY_B, pixelCategory));
         nightVisionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.night_vision", InputConstants.KEY_V, pixelCategory));
+        hudToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.toggle_hud", InputConstants.KEY_H, pixelCategory));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (openKey.consumeClick()) {
@@ -46,11 +91,20 @@ public class BackpackClient implements ClientModInitializer {
             while (nightVisionKey.consumeClick()) {
                 if (mc.player != null) {
                     nightVisionActive = !nightVisionActive;
-                    if (nightVisionActive) {
-                        mc.player.sendSystemMessage(Component.literal("§6§l[Pixel] §aNight Vision: ON"));
-                    } else {
-                        mc.player.sendSystemMessage(Component.literal("§6§l[Pixel] §cNight Vision: OFF"));
-                    }
+                    mc.player.sendOverlayMessage(Component.translatable(
+                            nightVisionActive ? "message.backpackmod.night_vision_on" : "message.backpackmod.night_vision_off"));
+                }
+            }
+
+            while (hudToggleKey.consumeClick()) {
+                if (mc.player != null) {
+                    PixelHudOverlay.HudMode next = PixelHudOverlay.cycleMode();
+                    String key = switch (next) {
+                        case FULL -> "message.backpackmod.hud_full";
+                        case COMPACT -> "message.backpackmod.hud_compact";
+                        case OFF -> "message.backpackmod.hud_off";
+                    };
+                    mc.player.sendOverlayMessage(Component.translatable(key));
                 }
             }
         });
@@ -61,5 +115,6 @@ public class BackpackClient implements ClientModInitializer {
         });
 
         HammerOutlineRenderer.register();
+        PixelHudOverlay.register();
     }
 }
