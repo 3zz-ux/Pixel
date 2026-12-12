@@ -6,26 +6,33 @@ import com.backpackmod.BackpackMod;
 import com.backpackmod.BackpackUpgrades;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.PixelShopCatalog;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Upgraded Top-Right Pixel HUD Overlay (cycle modes with 'H': FULL -> COMPACT -> OFF):
- * - Primary Info Card:
- *     Row 1: Coordinates, Cardinal Direction, Biome & Dimension badge
- *     Row 2: In-game 24h Clock, Day counter, Weather/Sun-Moon icon, Live FPS & Night Vision indicator
- *     Row 3: Pixel Coin balance, Equipped Backpack slots & live upgrade badges (M / F / R / C)
- * - Docked Equipment & Armor Durability Strip (auto-hides when no damageable gear is equipped):
- *     Shows Main-Hand, Off-Hand, Helmet, Chestplate, Leggings & Boots with micro durability bars
- *     and crimson low-durability warning borders (< 15% remaining).
+ * Pixel HUD Overlay (cycle modes with 'H': FULL -> COMPACT -> OFF):
+ *
+ * 1. Top-Right Info Card:
+ *    - Row 1: Coordinates, Cardinal Direction, Biome & Dimension badge
+ *    - Row 2: Real-World Local Clock (12h AM/PM), Live Color-Coded FPS & Night Vision indicator
+ *    - Row 3: Pixel Coin balance, Equipped Backpack slots & live upgrade badges (M / F / R / C)
+ *
+ * 2. Bottom-Right Floating Armor & Tools HUD (transparent, no background box):
+ *    - Right vertical stack: Helmet, Chestplate, Leggings, Boots (grey pixel-art outline when empty,
+ *      actual item icon + durability number to the left when equipped)
+ *    - Left vertical stack: Main-Hand & Off-Hand (sword / shield outline when empty, dynamically swaps
+ *      to the exact held tool/weapon/item icon + durability number to the left when held!)
  */
 public final class PixelHudOverlay {
     public enum HudMode {
@@ -38,17 +45,16 @@ public final class PixelHudOverlay {
     private static final int COL_GOLD = 0xFFD4A54A;
     private static final int COL_BORDER = 0xFF343B4E;
     private static final int COL_DIVIDER = 0x66465068;
-    private static final int COL_CELL_BG = 0xBB1B202C;
-    private static final int COL_BAR_TRACK = 0xFF262B38;
 
-    private static final EquipmentSlot[] GEAR_SLOTS = {
-            EquipmentSlot.MAINHAND,
-            EquipmentSlot.OFFHAND,
-            EquipmentSlot.HEAD,
-            EquipmentSlot.CHEST,
-            EquipmentSlot.LEGS,
-            EquipmentSlot.FEET
-    };
+    private static final DateTimeFormatter REAL_CLOCK_FMT =
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.ROOT);
+
+    private static final Identifier TEX_EMPTY_HELMET = BackpackMod.id("textures/gui/hud_empty_helmet.png");
+    private static final Identifier TEX_EMPTY_CHESTPLATE = BackpackMod.id("textures/gui/hud_empty_chestplate.png");
+    private static final Identifier TEX_EMPTY_LEGGINGS = BackpackMod.id("textures/gui/hud_empty_leggings.png");
+    private static final Identifier TEX_EMPTY_BOOTS = BackpackMod.id("textures/gui/hud_empty_boots.png");
+    private static final Identifier TEX_EMPTY_SWORD = BackpackMod.id("textures/gui/hud_empty_sword.png");
+    private static final Identifier TEX_EMPTY_SHIELD = BackpackMod.id("textures/gui/hud_empty_shield.png");
 
     private static HudMode mode = HudMode.FULL;
 
@@ -107,28 +113,12 @@ public final class PixelHudOverlay {
                 .orElse("plains"));
         String dimTag = formatDimensionTag(mc.level.dimension().identifier().getPath());
 
-        long clockTicks = mc.level.getOverworldClockTime();
-        String clockStr = formatClockTime(clockTicks);
-        int dayNum = computeDayNumber(clockTicks);
-        boolean daytime = isDaytime(clockTicks);
-        boolean thunder = mc.level.isThundering();
-        boolean rain = mc.level.isRaining();
-
-        String skyGlyph;
-        int skyColor;
-        if (thunder) {
-            skyGlyph = "⚡";
-            skyColor = 0xFFFFCA28;
-        } else if (rain) {
-            skyGlyph = "🌧";
-            skyColor = 0xFF64B5F6;
-        } else if (daytime) {
-            skyGlyph = "☀";
-            skyColor = 0xFFFFD54F;
-        } else {
-            skyGlyph = "☾";
-            skyColor = 0xFFB39DDB;
-        }
+        // Real-world local clock time
+        LocalTime now = LocalTime.now();
+        String realClockStr = formatRealWorldTime(now);
+        boolean realDay = isRealWorldDaytime(now);
+        String clockGlyph = realDay ? "☀" : "☾";
+        int clockGlyphColor = realDay ? 0xFFFFD54F : 0xFFB39DDB;
 
         int fps = mc.getFps();
         String fpsStr = fps + " FPS";
@@ -138,24 +128,22 @@ public final class PixelHudOverlay {
         String coinText = coins + " P";
         boolean nvOn = BackpackClient.isNightVisionActive();
 
-        // Collect equipped damageable gear (tools + armor)
-        List<ItemStack> gear = new ArrayList<>(6);
-        boolean anyCritical = false;
-        for (EquipmentSlot slot : GEAR_SLOTS) {
-            ItemStack st = mc.player.getItemBySlot(slot);
-            if (!st.isEmpty() && st.isDamageableItem() && st.getMaxDamage() > 0) {
-                gear.add(st);
-                float ratio = (float) (st.getMaxDamage() - st.getDamageValue()) / (float) st.getMaxDamage();
-                if (ratio <= 0.15f) anyCritical = true;
-            }
-        }
-
+        // 1. Render Top-Right Info Card (FULL or COMPACT)
         if (mode == HudMode.COMPACT) {
-            renderCompact(g, font, pos, dirTag, skyGlyph, skyColor, clockStr, fpsStr, fpsCol, coinText, nvOn, anyCritical);
-            return;
+            renderCompact(g, font, pos, dirTag, clockGlyph, clockGlyphColor, realClockStr, fpsStr, fpsCol, coinText, nvOn);
+        } else {
+            renderFullTopRight(g, mc, font, pos, dirTag, biomeName, dimTag, clockGlyph, clockGlyphColor,
+                    realClockStr, fpsStr, fpsCol, coinText, nvOn);
         }
 
-        // === FULL MODE ===
+        // 2. Render Bottom-Right Floating Armor & Tools HUD (transparent, no box)
+        renderBottomRightGearHud(g, mc, font);
+    }
+
+    private static void renderFullTopRight(GuiGraphicsExtractor g, Minecraft mc, Font font,
+                                           BlockPos pos, String dirTag, String biomeName, String dimTag,
+                                           String clockGlyph, int clockGlyphColor, String realClockStr,
+                                           String fpsStr, int fpsCol, String coinText, boolean nvOn) {
         String coordNumbers = pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
         String dirPart = " [" + dirTag + "] ";
         String dimBadge = dimTag.isEmpty() ? "" : (" [" + dimTag + "]");
@@ -163,8 +151,8 @@ public final class PixelHudOverlay {
         int row1W = font.width("XYZ ") + font.width(coordNumbers) + font.width(dirPart)
                 + font.width(biomeName) + (dimBadge.isEmpty() ? 0 : font.width(dimBadge) + 2);
 
-        String dayClockText = " " + clockStr + " • Day " + dayNum;
-        int row2W = font.width(skyGlyph) + font.width(dayClockText) + font.width("  •  ")
+        String clockLabel = " " + realClockStr;
+        int row2W = font.width(clockGlyph) + font.width(clockLabel) + font.width("  •  ")
                 + font.width(fpsStr) + (nvOn ? font.width("  NV") : 0);
 
         ItemStack eqPack = BackpackLogic.equipped(mc.player);
@@ -202,13 +190,13 @@ public final class PixelHudOverlay {
             g.text(font, dimBadge, cx + 2, r1Y, dimCol, true);
         }
 
-        // Row 2: Sky/Weather icon + Clock + Day + FPS + Optional NV badge
+        // Row 2: Real-world clock + FPS + Optional NV badge
         int r2Y = y + 18;
         cx = x + 8;
-        g.text(font, skyGlyph, cx, r2Y, skyColor, true);
-        cx += font.width(skyGlyph);
-        g.text(font, dayClockText, cx, r2Y, 0xFFE0E6F0, true);
-        cx += font.width(dayClockText);
+        g.text(font, clockGlyph, cx, r2Y, clockGlyphColor, true);
+        cx += font.width(clockGlyph);
+        g.text(font, clockLabel, cx, r2Y, 0xFFE0E6F0, true);
+        cx += font.width(clockLabel);
         g.text(font, "  •  ", cx, r2Y, 0xFF606C84, false);
         cx += font.width("  •  ");
         g.text(font, fpsStr, cx, r2Y, fpsCol, true);
@@ -236,31 +224,24 @@ public final class PixelHudOverlay {
             bx = drawUpgradeLetter(g, font, "R", bx, r3Y + 2, up.autoRefill());
             drawUpgradeLetter(g, font, "C", bx, r3Y + 2, up.autoCompact());
         }
-
-        // Docked Equipment & Armor Durability Strip right below the main card
-        if (!gear.isEmpty()) {
-            renderDurabilityStrip(g, font, gear, y + boxH + 4, mc.level.getGameTime());
-        }
     }
 
     private static void renderCompact(GuiGraphicsExtractor g, Font font, BlockPos pos, String dirTag,
-                                      String skyGlyph, int skyColor, String clockStr,
-                                      String fpsStr, int fpsCol, String coinText,
-                                      boolean nvOn, boolean anyCritical) {
+                                      String clockGlyph, int clockGlyphColor, String realClockStr,
+                                      String fpsStr, int fpsCol, String coinText, boolean nvOn) {
         String coords = pos.getX() + "," + pos.getY() + "," + pos.getZ() + " [" + dirTag + "]";
         String sep = " • ";
         int w = font.width(coords) + font.width(sep)
-                + font.width(skyGlyph) + font.width(" " + clockStr) + font.width(sep)
+                + font.width(clockGlyph) + font.width(" " + realClockStr) + font.width(sep)
                 + font.width(fpsStr) + font.width(sep)
                 + font.width(coinText)
                 + (nvOn ? font.width(" NV") : 0)
-                + (anyCritical ? font.width(" ⚠") : 0)
                 + 14;
         int h = 19;
         int x = computeHudX(g.guiWidth(), w);
         int y = 6;
 
-        drawCardFrame(g, x, y, w, h, anyCritical ? 0xFFFF5252 : COL_GOLD);
+        drawCardFrame(g, x, y, w, h, COL_GOLD);
 
         int cx = x + 7;
         int ty = y + 6;
@@ -268,10 +249,10 @@ public final class PixelHudOverlay {
         cx += font.width(coords);
         g.text(font, sep, cx, ty, 0xFF606C84, false);
         cx += font.width(sep);
-        g.text(font, skyGlyph, cx, ty, skyColor, true);
-        cx += font.width(skyGlyph);
-        g.text(font, " " + clockStr, cx, ty, 0xFFE0E6F0, true);
-        cx += font.width(" " + clockStr);
+        g.text(font, clockGlyph, cx, ty, clockGlyphColor, true);
+        cx += font.width(clockGlyph);
+        g.text(font, " " + realClockStr, cx, ty, 0xFFE0E6F0, true);
+        cx += font.width(" " + realClockStr);
         g.text(font, sep, cx, ty, 0xFF606C84, false);
         cx += font.width(sep);
         g.text(font, fpsStr, cx, ty, fpsCol, true);
@@ -282,58 +263,59 @@ public final class PixelHudOverlay {
         cx += font.width(coinText);
         if (nvOn) {
             g.text(font, " NV", cx, ty, 0xFFB388FF, true);
-            cx += font.width(" NV");
-        }
-        if (anyCritical) {
-            g.text(font, " ⚠", cx, ty, 0xFFFF5252, true);
         }
     }
 
-    private static void renderDurabilityStrip(GuiGraphicsExtractor g, Font font, List<ItemStack> gear,
-                                              int y, long gameTime) {
-        int cellW = 30;
-        int cellH = 31;
-        int gap = 3;
-        int pad = 5;
-        int stripW = pad * 2 + gear.size() * cellW + Math.max(0, gear.size() - 1) * gap;
-        int stripH = cellH + pad * 2;
-        int x = computeHudX(g.guiWidth(), stripW);
+    /**
+     * Renders the clean floating Bottom-Right Armor & Tools HUD (no background box):
+     * - Right column: Helmet, Chestplate, Leggings, Boots (stacked vertically)
+     * - Left column: Main-Hand (upper) & Off-Hand (lower) — dynamically displays the exact equipped tool/item,
+     *   or a clean grey pixel-art outline silhouette when empty, with remaining durability rendered to the left!
+     */
+    private static void renderBottomRightGearHud(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+        int screenW = g.guiWidth();
+        int screenH = g.guiHeight();
 
-        drawCardFrame(g, x, y, stripW, stripH, COL_BORDER);
+        int armorX = computeArmorColumnX(screenW);
+        int handX = computeHandColumnX(armorX);
+        int baseY = computeGearBaseY(screenH);
+        int stepY = 18;
 
-        boolean pulse = ((gameTime / 8) % 2) == 0;
-        for (int i = 0; i < gear.size(); i++) {
-            ItemStack st = gear.get(i);
-            int max = st.getMaxDamage();
-            int remaining = Math.max(0, max - st.getDamageValue());
-            float ratio = max > 0 ? Math.max(0f, Math.min(1f, (float) remaining / (float) max)) : 1f;
-            int col = durabilityColor(ratio);
-            boolean low = ratio <= 0.15f;
+        // Right column: 4 Armor slots (Helmet -> Chestplate -> Leggings -> Boots)
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.HEAD), TEX_EMPTY_HELMET, armorX, baseY);
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.CHEST), TEX_EMPTY_CHESTPLATE, armorX, baseY + stepY);
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.LEGS), TEX_EMPTY_LEGGINGS, armorX, baseY + stepY * 2);
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.FEET), TEX_EMPTY_BOOTS, armorX, baseY + stepY * 3);
 
-            int cx = x + pad + i * (cellW + gap);
-            int cy = y + pad;
+        // Left column: Main-Hand (aligned upper) & Off-Hand (aligned lower)
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.MAINHAND), TEX_EMPTY_SWORD, handX, baseY + 4);
+        drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.OFFHAND), TEX_EMPTY_SHIELD, handX, baseY + 40);
+    }
 
-            int cellBorder = (low && pulse) ? 0xFFFF5252 : 0xFF2C3344;
-            g.fill(cx, cy, cx + cellW, cy + cellH, cellBorder);
-            g.fill(cx + 1, cy + 1, cx + cellW - 1, cy + cellH - 1, COL_CELL_BG);
+    private static void drawFloatingGearSlot(GuiGraphicsExtractor g, Font font, ItemStack stack,
+                                             Identifier emptySilhouette, int iconX, int iconY) {
+        if (stack.isEmpty()) {
+            g.blit(RenderPipelines.GUI_TEXTURED, emptySilhouette, iconX, iconY, 0f, 0f, 16, 16, 16, 16);
+            return;
+        }
 
-            // 16x16 Item Icon centered near top
-            g.item(st, cx + 7, cy + 2);
+        // Render the exact equipped item (sword, pickaxe, axe, shovel, hammer, shield, armor, etc.)
+        g.item(stack, iconX, iconY);
 
-            // Micro durability progress bar (22px wide x 2px tall)
-            int barX = cx + 4;
-            int barY = cy + 19;
-            int barW = 22;
-            int filled = Math.max(remaining > 0 ? 1 : 0, Math.round(barW * ratio));
-            g.fill(barX, barY, barX + barW, barY + 2, COL_BAR_TRACK);
-            if (filled > 0) {
-                g.fill(barX, barY, barX + filled, barY + 2, col);
-            }
-
-            // Remaining durability number centered below bar
-            String durLabel = formatDurabilityText(remaining, max);
-            int textX = cx + (cellW - font.width(durLabel)) / 2;
-            g.text(font, durLabel, textX, cy + 22, col, false);
+        // Show remaining durability to the LEFT of the icon (or stack count if non-damageable > 1)
+        if (stack.isDamageableItem() && stack.getMaxDamage() > 0) {
+            int max = stack.getMaxDamage();
+            int remaining = Math.max(0, max - stack.getDamageValue());
+            float ratio = Math.max(0f, Math.min(1f, (float) remaining / (float) max));
+            String label = String.valueOf(remaining);
+            int textX = iconX - font.width(label) - 4;
+            int textY = iconY + 4;
+            g.text(font, label, textX, textY, durabilityTextColor(ratio), true);
+        } else if (stack.getCount() > 1) {
+            String countLabel = String.valueOf(stack.getCount());
+            int textX = iconX - font.width(countLabel) - 4;
+            int textY = iconY + 4;
+            g.text(font, countLabel, textX, textY, 0xFFFFFFFF, true);
         }
     }
 
@@ -350,31 +332,39 @@ public final class PixelHudOverlay {
         return x + font.width(letter) + 3;
     }
 
-    // === Pure, unit-testable formatting & color helpers ===
+    // === Pure, unit-testable layout, formatting & color helpers ===
 
-    /** Anchors any HUD card cleanly to the top-right corner with a 6px margin. */
+    /** Anchors the top-right HUD card cleanly with a 6px margin. */
     public static int computeHudX(int screenWidth, int boxWidth) {
         return Math.max(6, screenWidth - boxWidth - 6);
     }
 
-    /** Converts Minecraft Overworld clock ticks (0 = 06:00, 6000 = 12:00, 18000 = 00:00) to 24h HH:MM. */
-    public static String formatClockTime(long clockTicks) {
-        long shifted = Math.floorMod(clockTicks + 6000L, 24000L);
-        int hours = (int) (shifted / 1000L);
-        int minutes = (int) (((shifted % 1000L) * 60L) / 1000L);
-        return String.format("%02d:%02d", hours, minutes);
+    /** Bottom-right armor column X coordinate (16px icon + 8px right margin). */
+    public static int computeArmorColumnX(int screenWidth) {
+        return Math.max(64, screenWidth - 24);
     }
 
-    /** Returns 1-indexed Minecraft day number from Overworld clock ticks. */
-    public static int computeDayNumber(long clockTicks) {
-        if (clockTicks < 0) return 1;
-        return (int) (clockTicks / 24000L) + 1;
+    /** Hand column X coordinate (positioned cleanly left of armor durability numbers). */
+    public static int computeHandColumnX(int armorColumnX) {
+        return Math.max(16, armorColumnX - 56);
     }
 
-    /** True during daylight ticks in the standard Overworld 24,000-tick cycle. */
-    public static boolean isDaytime(long clockTicks) {
-        long tod = Math.floorMod(clockTicks, 24000L);
-        return tod < 12542L || tod > 23460L;
+    /** Bottom-right armor stack top Y coordinate (4 slots * 18px + 8px bottom margin). */
+    public static int computeGearBaseY(int screenHeight) {
+        return Math.max(8, screenHeight - 78);
+    }
+
+    /** Formats real-world LocalTime into crisp 12-hour clock string (e.g., "08:45 PM"). */
+    public static String formatRealWorldTime(LocalTime time) {
+        if (time == null) return "12:00 PM";
+        return time.format(REAL_CLOCK_FMT);
+    }
+
+    /** True between 06:00 and 17:59 real-world local time (used for Sun vs Moon glyph). */
+    public static boolean isRealWorldDaytime(LocalTime time) {
+        if (time == null) return true;
+        int h = time.getHour();
+        return h >= 6 && h < 18;
     }
 
     /** Color-codes FPS: green >= 60, gold >= 30, coral-red < 30. */
@@ -384,20 +374,11 @@ public final class PixelHudOverlay {
         return 0xFFFF6E6E;
     }
 
-    /** Color-codes remaining durability ratio (0..1). */
-    public static int durabilityColor(float ratio) {
-        if (ratio > 0.60f) return 0xFF69F0AE;
-        if (ratio > 0.30f) return 0xFFFFD54F;
-        if (ratio > 0.15f) return 0xFFFFAB40;
+    /** Clean white for healthy gear (>30%), amber for 15–30%, bright red warning for <=15%. */
+    public static int durabilityTextColor(float ratio) {
+        if (ratio > 0.30f) return 0xFFFFFFFF;
+        if (ratio > 0.15f) return 0xFFFFD54F;
         return 0xFFFF5252;
-    }
-
-    /** Formats remaining durability cleanly to always fit in a 30px micro-card. */
-    public static String formatDurabilityText(int remaining, int max) {
-        if (remaining >= 10000) {
-            return (remaining / 1000) + "k";
-        }
-        return String.valueOf(Math.max(0, remaining));
     }
 
     public static String formatBiomeName(String rawPath) {
