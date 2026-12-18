@@ -4,6 +4,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -55,8 +56,10 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(TradePayloads.TradeActionPayload.TYPE, TradePayloads.TradeActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ClaimPayloads.SyncClaimPayload.TYPE, ClaimPayloads.SyncClaimPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ClaimPayloads.ClaimActionPayload.TYPE, ClaimPayloads.ClaimActionPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(ClaimPayloads.SyncVisibleBordersPayload.TYPE, ClaimPayloads.SyncVisibleBordersPayload.CODEC);
-        PayloadTypeRegistry.serverboundPlay().register(ClaimPayloads.SyncClientPerfPayload.TYPE, ClaimPayloads.SyncClientPerfPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WorkbenchPayloads.SyncWorkbenchPayload.TYPE, WorkbenchPayloads.SyncWorkbenchPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(WorkbenchPayloads.CraftWorkbenchPayload.TYPE, WorkbenchPayloads.CraftWorkbenchPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelSocialPayloads.SyncSocialPayload.TYPE, PixelSocialPayloads.SyncSocialPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PixelSocialPayloads.SocialActionPayload.TYPE, PixelSocialPayloads.SocialActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -72,19 +75,31 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> TradeManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(ClaimPayloads.ClaimActionPayload.TYPE,
                 (payload, ctx) -> ClaimManager.handleAction(ctx.player(), payload));
-        ServerPlayNetworking.registerGlobalReceiver(ClaimPayloads.SyncClientPerfPayload.TYPE,
-                (payload, ctx) -> ClaimManager.updateClientPerf(ctx.player(), payload.borderViewChunks(), payload.particleDensity()));
+        ServerPlayNetworking.registerGlobalReceiver(WorkbenchPayloads.CraftWorkbenchPayload.TYPE,
+                (payload, ctx) -> PixelWorkbenchManager.handleCraft(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(PixelSocialPayloads.SocialActionPayload.TYPE,
+                (payload, ctx) -> PixelSocialManager.handleAction(ctx.player(), payload));
 
-        // World persistence lifecycle for Waystones, Pixel Shop/Market, & Land Claims
+        // World persistence lifecycle
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             WaystoneManager.loadForServer(server);
             PixelShopManager.loadForServer(server);
             ClaimManager.loadForServer(server);
+            ClanManager.loadForServer(server);
+            PixelSocialManager.loadForServer(server);
+            GravestoneManager.loadForServer(server);
+            PadlockManager.loadForServer(server);
+            ChunkAnchorManager.loadForServer(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             WaystoneManager.save();
             PixelShopManager.save();
             ClaimManager.save();
+            ClanManager.save();
+            GravestoneManager.save();
+            PadlockManager.save();
+            PixelSocialManager.shutdown(server);
+            ChunkAnchorManager.shutdown(server);
             SitHandler.cleanupAll(server);
             TradeManager.clearAll();
         });
@@ -94,7 +109,7 @@ public class BackpackMod implements ModInitializer {
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             PixelShopManager.notifyPendingOnJoin(handler.player);
-            ClaimManager.syncVisibleBordersTo(handler.player);
+            PixelSocialManager.onPlayerJoin(handler.player);
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -109,11 +124,21 @@ public class BackpackMod implements ModInitializer {
             PixelFlattenerItem.clearPlayerState(uuid);
             TradeManager.cancelForPlayer(sp);
             SitHandler.cleanupPlayer(sp);
+            PixelSocialManager.onPlayerDisconnect(sp);
         });
 
-        // Pixel Land Claim protection callbacks (registered before interactive handlers)
-        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) ->
-                level.isClientSide() || ClaimManager.canModify(player, level, pos));
+        // Pixel Land Claim, Gravestone, & Padlock protection callbacks
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) -> {
+            if (level.isClientSide()) return true;
+            if (!GravestoneManager.canBreak(player, level, pos)) return false;
+            if (!PadlockManager.canBreak(player, level, pos)) return false;
+            return ClaimManager.canModify(player, level, pos);
+        });
+        PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, be) -> {
+            if (!level.isClientSide() && player instanceof ServerPlayer sp) {
+                PadlockManager.onBlockBroken(level, pos, sp);
+            }
+        });
 
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
             if (level.isClientSide() || player == null || hitResult == null) return InteractionResult.PASS;
@@ -121,6 +146,10 @@ public class BackpackMod implements ModInitializer {
             if (held.is(ModRegistry.PIXEL_LAND_CLAIM)) return InteractionResult.PASS;
             var hitPos = hitResult.getBlockPos();
             var state = level.getBlockState(hitPos);
+            // Personal Padlock protection (works even inside shared Clan/Friend Land Claims!)
+            if (!held.is(ModRegistry.PIXEL_PADLOCK) && !PadlockManager.canOpen(player, level, hitPos)) {
+                return InteractionResult.FAIL;
+            }
             if (!ClaimManager.canInteract(player, level, hitPos, state)) {
                 return InteractionResult.FAIL;
             }
@@ -135,6 +164,12 @@ public class BackpackMod implements ModInitializer {
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (level.isClientSide()) return InteractionResult.PASS;
+            if (player instanceof ServerPlayer sp) PixelSocialManager.markActivity(sp);
+            if (player instanceof ServerPlayer sp && entity instanceof ServerPlayer target) {
+                if (PixelSocialManager.isInActiveDuel(sp.getUUID()) || PixelSocialManager.isInActiveDuel(target.getUUID())) {
+                    return InteractionResult.PASS; // Duel isolation handled strictly by ALLOW_DAMAGE
+                }
+            }
             return ClaimManager.canAttackEntity(player, entity) ? InteractionResult.PASS : InteractionResult.FAIL;
         });
 
@@ -145,6 +180,16 @@ public class BackpackMod implements ModInitializer {
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (entity == null) return InteractionResult.PASS;
+
+            // Pixel Villager Orb: captures VILLAGERS ONLY!
+            if (entity instanceof net.minecraft.world.entity.npc.villager.Villager villager
+                    && player.getItemInHand(hand).is(ModRegistry.PIXEL_VILLAGER_ORB)) {
+                if (level.isClientSide()) return InteractionResult.SUCCESS;
+                if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
+                    return PixelVillagerOrbItem.tryCaptureVillager(sp, hand, villager);
+                }
+                return InteractionResult.SUCCESS;
+            }
 
             // Pixel Merchant NPC opens Pixel Shop
             if (entity.entityTags().contains(StoreSpawnerItem.MERCHANT_TAG)) {
@@ -176,6 +221,25 @@ public class BackpackMod implements ModInitializer {
             return InteractionResult.PASS;
         });
 
+        // PvP Toggle, Smart AFK Shield, Clan Friendly Fire, and Strict 1v1 Duel Isolation
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (entity instanceof ServerPlayer sp) {
+                return PixelSocialManager.allowDamage(sp, source);
+            }
+            return true;
+        });
+
+        // Safe 1v1 Duel non-lethal finish + Pixel Gravestone item capture on actual death
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, damageAmount) -> {
+            if (entity instanceof ServerPlayer sp) {
+                if (!PixelSocialManager.allowDeath(sp)) {
+                    return false; // Duel ended safely with zero item loss!
+                }
+                GravestoneManager.captureOnDeath(sp);
+            }
+            return true;
+        });
+
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity instanceof ServerPlayer sp) {
                 TradeManager.cancelForPlayer(sp);
@@ -184,11 +248,19 @@ public class BackpackMod implements ModInitializer {
             }
         });
 
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            GravestoneManager.giveCompassOnRespawn(newPlayer);
+            PixelSocialManager.refreshPlayerName(newPlayer);
+        });
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int t = server.getTickCount();
             TradeManager.tick(server);
             SitHandler.tick(server);
             ClaimManager.tick(server);
+            GravestoneManager.tick(server);
+            ChunkAnchorManager.tick(server);
+            PixelSocialManager.tick(server);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 BackpackLogic.tickAutoRefill(p);
                 BackpackLogic.tickMagnet(p); // every tick so drops never slip past magnet!
@@ -215,11 +287,16 @@ public class BackpackMod implements ModInitializer {
         });
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(out -> {
+            out.accept(ModRegistry.PIXEL_WORKBENCH_ITEM);
             for (var item : ModRegistry.BACKPACKS.values()) out.accept(item);
             for (var item : ModRegistry.HAMMERS) out.accept(item);
             for (var item : ModRegistry.EXCAVATORS) out.accept(item);
             out.accept(ModRegistry.PIXEL_FLATTENER);
             out.accept(ModRegistry.PIXEL_LAND_CLAIM);
+            out.accept(ModRegistry.PIXEL_PADLOCK);
+            out.accept(ModRegistry.PIXEL_VILLAGER_ORB);
+            out.accept(ModRegistry.PIXEL_CHUNK_ANCHOR_ITEM);
+            out.accept(ModRegistry.PIXEL_TITLE_TICKET);
             out.accept(ModRegistry.GOLD_COIN);
             out.accept(ModRegistry.PIXEL_SHOP);
             out.accept(ModRegistry.PIXEL_SHOP_EDITOR);

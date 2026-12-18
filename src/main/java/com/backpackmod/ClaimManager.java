@@ -94,7 +94,9 @@ public final class ClaimManager {
         public Set<String> chunks = new LinkedHashSet<>(); // "dim|cx|cz"
 
         public boolean isTrusted(String playerUuid) {
-            return ownerUuid != null && (ownerUuid.equals(playerUuid) || (trusted != null && trusted.containsKey(playerUuid)));
+            return ownerUuid != null && (ownerUuid.equals(playerUuid)
+                    || (trusted != null && trusted.containsKey(playerUuid))
+                    || ClanManager.areSameClan(ownerUuid, playerUuid));
         }
     }
 
@@ -105,16 +107,10 @@ public final class ClaimManager {
     private static final Map<String, ClaimProfile> PROFILES = new ConcurrentHashMap<>();
     private static final Map<String, String> CHUNK_TO_OWNER = new ConcurrentHashMap<>();
 
-    private record ClientBorderPref(int viewChunks, int particleDensity) {
-        static final ClientBorderPref DEFAULT = new ClientBorderPref(6, 0);
-    }
-
-    // Per-player live tracking (entry banners, safe position outside No-Entry land, deny message throttle, client perf prefs)
+    // Per-player live tracking (entry banners, safe position outside No-Entry land, deny message throttle)
     private static final Map<UUID, String> LAST_REGION_OWNER = new ConcurrentHashMap<>();
     private static final Map<UUID, Vec3> LAST_SAFE_POS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_DENY_MSG_MS = new ConcurrentHashMap<>();
-    private static final Map<UUID, ClientBorderPref> CLIENT_BORDER_PREFS = new ConcurrentHashMap<>();
-    private static final Map<UUID, String> LAST_BORDER_SYNC_CHUNK = new ConcurrentHashMap<>();
     private static Path saveFile;
 
     public static String chunkKey(String dimension, int cx, int cz) {
@@ -178,62 +174,6 @@ public final class ClaimManager {
         LAST_REGION_OWNER.remove(uuid);
         LAST_SAFE_POS.remove(uuid);
         LAST_DENY_MSG_MS.remove(uuid);
-        CLIENT_BORDER_PREFS.remove(uuid);
-        LAST_BORDER_SYNC_CHUNK.remove(uuid);
-    }
-
-    public static void updateClientPerf(ServerPlayer player, int viewChunks, int particleDensity) {
-        int clampedChunks = Math.max(3, Math.min(10, viewChunks));
-        int clampedDensity = Math.max(0, Math.min(3, particleDensity));
-        CLIENT_BORDER_PREFS.put(player.getUUID(), new ClientBorderPref(clampedChunks, clampedDensity));
-        syncVisibleBordersTo(player);
-    }
-
-    public static void syncVisibleBordersTo(ServerPlayer viewer) {
-        ServerLevel level = viewer.level();
-        String dim = level.dimension().identifier().toString();
-        int pcx = viewer.blockPosition().getX() >> 4;
-        int pcz = viewer.blockPosition().getZ() >> 4;
-        ClientBorderPref pref = CLIENT_BORDER_PREFS.getOrDefault(viewer.getUUID(), ClientBorderPref.DEFAULT);
-        int radius = pref.viewChunks();
-
-        LAST_BORDER_SYNC_CHUNK.put(viewer.getUUID(), dim + "|" + pcx + "|" + pcz + "|" + radius);
-
-        List<ClaimPayloads.VisibleBorderChunk> visible = new ArrayList<>();
-        if (!CHUNK_TO_OWNER.isEmpty()) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                for (int dx = -radius; dx <= radius; dx++) {
-                    int cx = pcx + dx;
-                    int cz = pcz + dz;
-                    String ownerId = CHUNK_TO_OWNER.get(chunkKey(dim, cx, cz));
-                    if (ownerId == null) continue;
-                    ClaimProfile profile = PROFILES.get(ownerId);
-                    if (profile == null || !profile.showBorders) continue;
-                    if (!level.hasChunk(cx, cz)) continue;
-
-                    byte mask = 0;
-                    if (!ownerId.equals(CHUNK_TO_OWNER.get(chunkKey(dim, cx, cz - 1)))) mask |= ClaimPayloads.VisibleBorderChunk.EDGE_NORTH;
-                    if (!ownerId.equals(CHUNK_TO_OWNER.get(chunkKey(dim, cx, cz + 1)))) mask |= ClaimPayloads.VisibleBorderChunk.EDGE_SOUTH;
-                    if (!ownerId.equals(CHUNK_TO_OWNER.get(chunkKey(dim, cx - 1, cz)))) mask |= ClaimPayloads.VisibleBorderChunk.EDGE_WEST;
-                    if (!ownerId.equals(CHUNK_TO_OWNER.get(chunkKey(dim, cx + 1, cz)))) mask |= ClaimPayloads.VisibleBorderChunk.EDGE_EAST;
-                    if (mask == 0) continue;
-
-                    int sampleX = (cx << 4) + 8;
-                    int sampleZ = (cz << 4) + 8;
-                    int groundY = Math.max(level.getMinY() + 1,
-                            level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sampleX, sampleZ));
-                    visible.add(new ClaimPayloads.VisibleBorderChunk(cx, cz, groundY, profile.colorRgb, mask));
-                }
-            }
-        }
-        ServerPlayNetworking.send(viewer, new ClaimPayloads.SyncVisibleBordersPayload(dim, visible));
-    }
-
-    public static void broadcastVisibleBorders(MinecraftServer server) {
-        if (server == null) return;
-        for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
-            syncVisibleBordersTo(sp);
-        }
     }
 
     public static synchronized ClaimProfile getOrCreateProfile(ServerPlayer player) {
@@ -577,7 +517,6 @@ public final class ClaimManager {
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5f, 1.25f);
                 syncTo(player, false);
-                broadcastVisibleBorders(level.getServer());
             }
 
             case ClaimPayloads.ACTION_UNCLAIM_CHUNK -> {
@@ -593,7 +532,6 @@ public final class ClaimManager {
                     save();
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5f, 0.85f);
-                    broadcastVisibleBorders(level.getServer());
                 }
                 syncTo(player, false);
             }
@@ -649,29 +587,21 @@ public final class ClaimManager {
                     save();
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.45f, 1.2f);
-                    broadcastVisibleBorders(level.getServer());
                 }
                 syncTo(player, false);
             }
 
             case ClaimPayloads.ACTION_TOGGLE_SETTING -> {
-                boolean borderToggled = false;
                 switch (payload.argX()) {
                     case ClaimPayloads.SETTING_PVP -> profile.allowPvp = !profile.allowPvp;
                     case ClaimPayloads.SETTING_VISITOR_DOORS -> profile.allowVisitorDoors = !profile.allowVisitorDoors;
-                    case ClaimPayloads.SETTING_SHOW_BORDERS -> {
-                        profile.showBorders = !profile.showBorders;
-                        borderToggled = true;
-                    }
+                    case ClaimPayloads.SETTING_SHOW_BORDERS -> profile.showBorders = !profile.showBorders;
                     default -> {}
                 }
                 save();
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.45f, 1.1f);
                 syncTo(player, false);
-                if (borderToggled) {
-                    broadcastVisibleBorders(level.getServer());
-                }
             }
 
             case ClaimPayloads.ACTION_UPGRADE -> {
@@ -796,38 +726,18 @@ public final class ClaimManager {
                 }
             }
 
-            // 2. Lightweight GPU border sync (only when player enters a new chunk or dimension)
-            if (tickCrops) {
-                ClientBorderPref pref = CLIENT_BORDER_PREFS.getOrDefault(sp.getUUID(), ClientBorderPref.DEFAULT);
-                String syncKey = level.dimension().identifier().toString()
-                        + "|" + (pos.getX() >> 4) + "|" + (pos.getZ() >> 4) + "|" + pref.viewChunks();
-                if (!syncKey.equals(LAST_BORDER_SYNC_CHUNK.get(sp.getUUID()))) {
-                    syncVisibleBordersTo(sp);
-                }
-            }
-
-            // 3. Optional Particle Borders (respects per-client particle density preference for max FPS!)
+            // 2. Far-Visible Colored Outer-Perimeter Borders & Tall Corner Pillars (for ANY nearby claim with showBorders ON)
             if (drawBorders) {
-                ClientBorderPref pref = CLIENT_BORDER_PREFS.getOrDefault(sp.getUUID(), ClientBorderPref.DEFAULT);
-                if (pref.particleDensity() > 0) {
-                    boolean cadenceMatch = switch (pref.particleDensity()) {
-                        case 1 -> (ticks % 16 == 0); // LOW
-                        case 2 -> (ticks % 12 == 0); // MEDIUM
-                        default -> true;             // HIGH (every 8 ticks)
-                    };
-                    if (cadenceMatch) {
-                        spawnVisibleNearbyBorders(sp, level, pref);
-                    }
-                }
+                spawnVisibleNearbyBorders(sp, level);
             }
 
-            // 4. Home Healing Upgrade (Regeneration I for owner & trusted friends)
+            // 3. Home Healing Upgrade (Regeneration I for owner & trusted friends)
             if (tickHealing && region != null && region.unlockedHealing && region.activeHealing
                     && region.isTrusted(sp.getStringUUID())) {
                 sp.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 70, 0, true, false, true));
             }
 
-            // 5. Crop Growth Boost Upgrade (accelerates crops inside claimed chunk around player)
+            // 4. Crop Growth Boost Upgrade (accelerates crops inside claimed chunk around player)
             if (tickCrops && region != null && region.unlockedCropBoost && region.activeCropBoost) {
                 boostNearbyCrops(level, pos, region);
             }
@@ -835,16 +745,16 @@ public final class ClaimManager {
     }
 
     /**
-     * Renders optional particle ribbons & corner beacons scaled by each player's client performance setting.
-     * Skipped completely when the client uses pure GPU Smooth Lines or disables borders locally.
+     * Renders tall, unmistakable glowing border fences and corner beacon pillars around EVERY nearby claimed
+     * territory whose owner enabled {@code showBorders} (visible even from ~100 blocks away to all players).
+     * When {@code showBorders} is OFF, no border particles are rendered at all.
      */
-    private static void spawnVisibleNearbyBorders(ServerPlayer viewer, ServerLevel level, ClientBorderPref pref) {
+    private static void spawnVisibleNearbyBorders(ServerPlayer viewer, ServerLevel level) {
         if (CHUNK_TO_OWNER.isEmpty()) return;
         String dim = level.dimension().identifier().toString();
         int pcx = viewer.blockPosition().getX() >> 4;
         int pcz = viewer.blockPosition().getZ() >> 4;
-        int radiusChunks = pref.viewChunks();
-        int density = pref.particleDensity();
+        int radiusChunks = 6; // ~96 blocks visibility radius
 
         Map<String, DustParticleOptions> wallDustCache = new HashMap<>();
         Map<String, DustParticleOptions> pillarDustCache = new HashMap<>();
@@ -866,57 +776,49 @@ public final class ClaimManager {
                 if (!openN && !openS && !openW && !openE) continue;
 
                 DustParticleOptions wallDust = wallDustCache.computeIfAbsent(
-                        ownerId, k -> new DustParticleOptions(profile.colorRgb, density >= 3 ? 2.2f : 1.8f));
+                        ownerId, k -> new DustParticleOptions(profile.colorRgb, 2.2f));
                 DustParticleOptions pillarDust = pillarDustCache.computeIfAbsent(
-                        ownerId, k -> new DustParticleOptions(profile.colorRgb, density >= 3 ? 3.0f : 2.3f));
+                        ownerId, k -> new DustParticleOptions(profile.colorRgb, 3.0f));
 
                 int minX = cx << 4;
                 int minZ = cz << 4;
                 int distChunks = Math.max(Math.abs(dx), Math.abs(dz));
-                int step = switch (density) {
-                    case 1 -> 4;
-                    case 2 -> (distChunks <= 3 ? 3 : 4);
-                    default -> (distChunks <= 3 ? 2 : 4);
-                };
+                int step = distChunks <= 3 ? 2 : 4;
 
-                // Horizontal glowing ribbons
-                if (openN) drawBorderRibbon(viewer, level, wallDust, minX, minZ, true, 0.08, step, density);
-                if (openS) drawBorderRibbon(viewer, level, wallDust, minX, minZ, true, 15.92, step, density);
-                if (openW) drawBorderRibbon(viewer, level, wallDust, minX, minZ, false, 0.08, step, density);
-                if (openE) drawBorderRibbon(viewer, level, wallDust, minX, minZ, false, 15.92, step, density);
+                // Horizontal glowing ribbons (3 vertical tiers above ground surface)
+                if (openN) drawBorderRibbon(viewer, level, wallDust, minX, minZ, true, 0.08, step);
+                if (openS) drawBorderRibbon(viewer, level, wallDust, minX, minZ, true, 15.92, step);
+                if (openW) drawBorderRibbon(viewer, level, wallDust, minX, minZ, false, 0.08, step);
+                if (openE) drawBorderRibbon(viewer, level, wallDust, minX, minZ, false, 15.92, step);
 
-                // Tall glowing corner pillars visible from far away
-                if (openN && openW) drawCornerPillar(viewer, level, pillarDust, minX + 0.15, minZ + 0.15, density);
-                if (openN && openE) drawCornerPillar(viewer, level, pillarDust, minX + 15.85, minZ + 0.15, density);
-                if (openS && openW) drawCornerPillar(viewer, level, pillarDust, minX + 0.15, minZ + 15.85, density);
-                if (openS && openE) drawCornerPillar(viewer, level, pillarDust, minX + 15.85, minZ + 15.85, density);
+                // Tall glowing corner pillars visible from far away!
+                if (openN && openW) drawCornerPillar(viewer, level, pillarDust, minX + 0.15, minZ + 0.15);
+                if (openN && openE) drawCornerPillar(viewer, level, pillarDust, minX + 15.85, minZ + 0.15);
+                if (openS && openW) drawCornerPillar(viewer, level, pillarDust, minX + 0.15, minZ + 15.85);
+                if (openS && openE) drawCornerPillar(viewer, level, pillarDust, minX + 15.85, minZ + 15.85);
             }
         }
     }
 
     private static void drawBorderRibbon(ServerPlayer viewer, ServerLevel level, DustParticleOptions dust,
-                                         int minX, int minZ, boolean alongX, double fixedOffset, int step, int density) {
+                                         int minX, int minZ, boolean alongX, double fixedOffset, int step) {
         for (int i = 0; i <= 16; i += step) {
             double wx = alongX ? (minX + i) : (minX + fixedOffset);
             double wz = alongX ? (minZ + fixedOffset) : (minZ + i);
             int groundY = Math.max(level.getMinY() + 1,
                     level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(wx), (int) Math.floor(wz)));
+            // 3 stacked glowing ribbons so the boundary wall is unmistakably visible even from far away
             level.sendParticles(viewer, dust, true, true, wx, groundY + 0.8, wz, 1, 0, 0.15, 0, 0);
-            if (density >= 2) {
-                level.sendParticles(viewer, dust, true, true, wx, groundY + 3.2, wz, 1, 0, 0.15, 0, 0);
-            }
-            if (density >= 3) {
-                level.sendParticles(viewer, dust, true, true, wx, groundY + 6.0, wz, 1, 0, 0.15, 0, 0);
-            }
+            level.sendParticles(viewer, dust, true, true, wx, groundY + 3.2, wz, 1, 0, 0.15, 0, 0);
+            level.sendParticles(viewer, dust, true, true, wx, groundY + 6.0, wz, 1, 0, 0.15, 0, 0);
         }
     }
 
     private static void drawCornerPillar(ServerPlayer viewer, ServerLevel level, DustParticleOptions dust,
-                                         double wx, double wz, int density) {
+                                         double wx, double wz) {
         int groundY = Math.max(level.getMinY() + 1,
                 level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, (int) Math.floor(wx), (int) Math.floor(wz)));
-        double stepY = density >= 3 ? 2.0 : (density == 2 ? 3.5 : 5.0);
-        for (double h = 1.0; h <= 20.0; h += stepY) {
+        for (double h = 1.0; h <= 20.0; h += 2.0) {
             level.sendParticles(viewer, dust, true, true, wx, groundY + h, wz, 1, 0, 0.2, 0, 0);
         }
         level.sendParticles(viewer, ParticleTypes.END_ROD, true, true, wx, groundY + 21.0, wz, 1, 0.05, 0.2, 0.05, 0.0);

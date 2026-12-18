@@ -82,6 +82,90 @@ public final class PixelCommands {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
                             return StructureBuilder.undoLast(player) ? 1 : 0;
                         }))
+                .then(Commands.literal("menu")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_SETTINGS);
+                            return 1;
+                        }))
+                .then(Commands.literal("settings")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_SETTINGS);
+                            return 1;
+                        }))
+                .then(Commands.literal("guide")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_GUIDE);
+                            return 1;
+                        }))
+                .then(Commands.literal("title")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_TITLE);
+                            return 1;
+                        }))
+                .then(Commands.literal("clan")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_CLANS);
+                            return 1;
+                        })
+                        .then(Commands.literal("chat")
+                                .then(Commands.argument("message", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            ClanManager.sendClanChat(ctx.getSource().getPlayerOrException(),
+                                                    StringArgumentType.getString(ctx, "message"));
+                                            return 1;
+                                        })))
+                        .then(Commands.literal("accept")
+                                .executes(ctx -> {
+                                    ClanManager.acceptInvite(ctx.getSource().getPlayerOrException());
+                                    return 1;
+                                }))
+                        .then(Commands.literal("decline")
+                                .executes(ctx -> {
+                                    ClanManager.declineInvite(ctx.getSource().getPlayerOrException());
+                                    return 1;
+                                })))
+                .then(Commands.literal("tpa")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_SOCIAL);
+                            return 1;
+                        })
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .executes(ctx -> {
+                                    ServerPlayer sp = ctx.getSource().getPlayerOrException();
+                                    String name = StringArgumentType.getString(ctx, "player");
+                                    ServerPlayer target = sp.level().getServer().getPlayerList().getPlayerByName(name);
+                                    if (target == null) {
+                                        ctx.getSource().sendFailure(Component.translatable("message.backpackmod.player_offline"));
+                                        return 0;
+                                    }
+                                    PixelSocialManager.sendTpa(sp, target);
+                                    return 1;
+                                })))
+                .then(Commands.literal("tpaccept")
+                        .executes(ctx -> {
+                            PixelSocialManager.acceptTpa(ctx.getSource().getPlayerOrException());
+                            return 1;
+                        }))
+                .then(Commands.literal("tpdeny")
+                        .executes(ctx -> {
+                            PixelSocialManager.declineTpa(ctx.getSource().getPlayerOrException());
+                            return 1;
+                        }))
+                .then(Commands.literal("duel")
+                        .executes(ctx -> {
+                            PixelSocialManager.openHub(ctx.getSource().getPlayerOrException(), PixelSocialPayloads.TAB_SOCIAL);
+                            return 1;
+                        })
+                        .then(Commands.literal("accept")
+                                .executes(ctx -> {
+                                    PixelSocialManager.acceptDuel(ctx.getSource().getPlayerOrException());
+                                    return 1;
+                                }))
+                        .then(Commands.literal("decline")
+                                .executes(ctx -> {
+                                    PixelSocialManager.declineDuel(ctx.getSource().getPlayerOrException());
+                                    return 1;
+                                })))
 
                 // ===== CREATIVE / ADMIN-ONLY COMMANDS (Anti-Cheat Separation) =====
                 .then(Commands.literal("config")

@@ -41,7 +41,6 @@ public abstract class ItemInHandRendererMixin {
             int packedLight,
             CallbackInfo ci
     ) {
-        if (!com.backpackmod.client.PixelClientPerfConfig.get().toolSwingAnimations) return;
         if (attackAnim <= 0.001f || attackAnim >= 0.999f) return;
         PixelToolAnimation.ToolAnimKind kind = PixelToolAnimation.classify(item);
         if (kind == PixelToolAnimation.ToolAnimKind.NONE) return;

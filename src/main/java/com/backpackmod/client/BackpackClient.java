@@ -5,14 +5,15 @@ import com.backpackmod.BackpackMod;
 import com.backpackmod.ClaimPayloads;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
+import com.backpackmod.PixelSocialPayloads;
 import com.backpackmod.ShopPayloads;
 import com.backpackmod.TradePayloads;
 import com.backpackmod.WaystonePayloads;
+import com.backpackmod.WorkbenchPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
@@ -29,7 +30,7 @@ public class BackpackClient implements ClientModInitializer {
     private static KeyMapping openKey;
     private static KeyMapping nightVisionKey;
     private static KeyMapping hudToggleKey;
-    private static KeyMapping perfSettingsKey;
+    private static KeyMapping pixelHubKey;
     private static boolean nightVisionActive = false;
 
     public static boolean isNightVisionActive() {
@@ -38,7 +39,6 @@ public class BackpackClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PixelClientPerfConfig.load();
         MenuScreens.register(ModRegistry.BACKPACK_MENU, BackpackScreen::new);
         ModelLayerRegistry.registerModelLayer(LAYER, BackpackModel::createLayer);
 
@@ -91,27 +91,43 @@ public class BackpackClient implements ClientModInitializer {
                     }
                 }));
 
-        ClientPlayNetworking.registerGlobalReceiver(ClaimPayloads.SyncVisibleBordersPayload.TYPE, (payload, ctx) ->
-                ctx.client().execute(() -> ClaimBorderRenderer.updateBorders(payload.dimension(), payload.chunks())));
+        ClientPlayNetworking.registerGlobalReceiver(WorkbenchPayloads.SyncWorkbenchPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelWorkbenchScreen ws) {
+                        ws.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelWorkbenchScreen(payload));
+                    }
+                }));
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
-                client.execute(PixelClientPerfConfig::syncToServer));
-
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            ClaimBorderRenderer.clear();
-            HammerOutlineRenderer.clearCache();
-        });
+        ClientPlayNetworking.registerGlobalReceiver(PixelSocialPayloads.SyncSocialPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.gui.screen() instanceof PixelHubScreen hub) {
+                        hub.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelHubScreen(payload));
+                    }
+                }));
 
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.open", InputConstants.KEY_B, pixelCategory));
         nightVisionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.night_vision", InputConstants.KEY_V, pixelCategory));
         hudToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.toggle_hud", InputConstants.KEY_H, pixelCategory));
-        perfSettingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.perf_settings", InputConstants.KEY_O, pixelCategory));
+        pixelHubKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.pixel_menu", InputConstants.KEY_P, pixelCategory));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (openKey.consumeClick()) {
                 if (mc.player != null) ClientPlayNetworking.send(new OpenBackpackPayload());
+            }
+
+            while (pixelHubKey.consumeClick()) {
+                if (mc.player != null) {
+                    ClientPlayNetworking.send(new PixelSocialPayloads.SocialActionPayload(
+                            PixelSocialPayloads.ACT_OPEN_HUB, "", "", PixelSocialPayloads.TAB_SETTINGS));
+                }
             }
 
             while (nightVisionKey.consumeClick()) {
@@ -133,11 +149,6 @@ public class BackpackClient implements ClientModInitializer {
                     mc.player.sendOverlayMessage(Component.translatable(key));
                 }
             }
-            while (perfSettingsKey.consumeClick()) {
-                if (mc.player != null && mc.gui.screen() == null) {
-                    mc.gui.setScreen(new PixelPerfScreen(null));
-                }
-            }
         });
 
         LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, ctx) -> {
@@ -146,7 +157,6 @@ public class BackpackClient implements ClientModInitializer {
         });
 
         HammerOutlineRenderer.register();
-        ClaimBorderRenderer.register();
         PixelHudOverlay.register();
     }
 }

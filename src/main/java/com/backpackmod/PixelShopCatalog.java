@@ -18,6 +18,7 @@ public final class PixelShopCatalog {
     }
 
     public static final List<Offer> BUY_OFFERS = List.of(
+            new Offer(() -> ModRegistry.PIXEL_TITLE_TICKET, 1, 5, false),
             new Offer(() -> Items.IRON_INGOT, 16, 4, false),
             new Offer(() -> Items.GOLD_INGOT, 8, 5, false),
             new Offer(() -> Items.DIAMOND, 4, 12, false),

@@ -2,7 +2,7 @@
   "required": true,
   "package": "com.backpackmod.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["AbstractContainerMenuMixin", "AbstractCookingRecipeMixin", "InventoryMenuMixin", "ExperienceOrbAccessor", "ItemEntityMixin", "ServerExplosionMixin"],
+  "mixins": ["AbstractContainerMenuMixin", "AbstractCookingRecipeMixin", "InventoryMenuMixin", "ExperienceOrbAccessor", "ItemEntityMixin", "ServerExplosionMixin", "EndermanTakeBlockMixin", "EndermanLeaveBlockMixin", "HopperBlockEntityMixin", "PlayerDisplayNameMixin", "ServerPlayerTabNameMixin"],
   "client": ["AvatarRenderStateMixin", "AvatarRendererMixin", "InventoryScreenMixin", "GameRendererMixin", "LightmapRenderStateExtractorMixin", "ItemInHandRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }

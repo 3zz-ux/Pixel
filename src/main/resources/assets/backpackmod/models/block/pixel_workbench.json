@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "backpackmod:block/pixel_workbench_top",
+    "down": "backpackmod:block/pixel_workbench_bottom",
+    "north": "backpackmod:block/pixel_workbench_side",
+    "south": "backpackmod:block/pixel_workbench_side",
+    "east": "backpackmod:block/pixel_workbench_side",
+    "west": "backpackmod:block/pixel_workbench_side",
+    "particle": "backpackmod:block/pixel_workbench_side"
+  }
+}

@@ -84,11 +84,21 @@ public final class PixelShopManager {
     public static synchronized void ensureDefaults() {
         if (!initializedDefaults && SERVER_OFFERS.isEmpty()) {
             resetServerOffersToDefaults();
+            return;
+        }
+        // Auto-add Pixel Title Ticket to existing shops if not present yet
+        if (ModRegistry.PIXEL_TITLE_TICKET != null) {
+            boolean hasTicket = SERVER_OFFERS.stream().anyMatch(o -> o.stack().is(ModRegistry.PIXEL_TITLE_TICKET));
+            if (!hasTicket) {
+                SERVER_OFFERS.add(0, new ShopPayloads.ServerOffer(newId(), new ItemStack(ModRegistry.PIXEL_TITLE_TICKET, 1), 5));
+                save();
+            }
         }
     }
 
     public static synchronized void resetServerOffersToDefaults() {
         SERVER_OFFERS.clear();
+        if (ModRegistry.PIXEL_TITLE_TICKET != null) addDefaultOffer(ModRegistry.PIXEL_TITLE_TICKET, 1, 5);
         addDefaultOffer(Items.IRON_INGOT, 16, 4);
         addDefaultOffer(Items.GOLD_INGOT, 8, 5);
         addDefaultOffer(Items.DIAMOND, 4, 12);

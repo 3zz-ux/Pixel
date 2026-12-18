@@ -40,6 +40,10 @@ public final class ModConfig {
     public int claimUpgradeCropBoostCost = 15;
     public int claimUpgradeHealingCost = 20;
     public int claimUpgradeNoMobCost = 25;
+    public boolean smartMobGriefControl = true;
+    public int afkTimeoutSeconds = 180;
+    public int maxChunkAnchorsPerPlayer = 2;
+    public boolean gravestoneEnabled = true;
 
     public static ModConfig get() {
         return instance;
@@ -111,6 +115,8 @@ public final class ModConfig {
         claimUpgradeCropBoostCost = clamp(claimUpgradeCropBoostCost, 0, 1000);
         claimUpgradeHealingCost = clamp(claimUpgradeHealingCost, 0, 1000);
         claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 1000);
+        afkTimeoutSeconds = clamp(afkTimeoutSeconds, 30, 1800);
+        maxChunkAnchorsPerPlayer = clamp(maxChunkAnchorsPerPlayer, 1, 16);
     }
 
     public static List<String> keys() {
@@ -134,7 +140,11 @@ public final class ModConfig {
                 "claimUpgradeNoEntryCost",
                 "claimUpgradeCropBoostCost",
                 "claimUpgradeHealingCost",
-                "claimUpgradeNoMobCost"
+                "claimUpgradeNoMobCost",
+                "smartMobGriefControl",
+                "afkTimeoutSeconds",
+                "maxChunkAnchorsPerPlayer",
+                "gravestoneEnabled"
         );
     }
 
@@ -160,6 +170,10 @@ public final class ModConfig {
         map.put("claimUpgradeCropBoostCost", claimUpgradeCropBoostCost);
         map.put("claimUpgradeHealingCost", claimUpgradeHealingCost);
         map.put("claimUpgradeNoMobCost", claimUpgradeNoMobCost);
+        map.put("smartMobGriefControl", smartMobGriefControl);
+        map.put("afkTimeoutSeconds", afkTimeoutSeconds);
+        map.put("maxChunkAnchorsPerPlayer", maxChunkAnchorsPerPlayer);
+        map.put("gravestoneEnabled", gravestoneEnabled);
         return map;
     }
 
@@ -190,6 +204,10 @@ public final class ModConfig {
                 case "claimupgradecropboostcost" -> claimUpgradeCropBoostCost = Integer.parseInt(v);
                 case "claimupgradehealingcost" -> claimUpgradeHealingCost = Integer.parseInt(v);
                 case "claimupgradenomobcost" -> claimUpgradeNoMobCost = Integer.parseInt(v);
+                case "smartmobgriefcontrol" -> smartMobGriefControl = parseBoolStrict(v);
+                case "afktimeoutseconds" -> afkTimeoutSeconds = Integer.parseInt(v);
+                case "maxchunkanchorsperplayer" -> maxChunkAnchorsPerPlayer = Integer.parseInt(v);
+                case "gravestoneenabled" -> gravestoneEnabled = parseBoolStrict(v);
                 default -> { return false; }
             }
             sanitize();

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "backpackmod:block/pixel_chunk_anchor_top",
+    "bottom": "backpackmod:block/pixel_chunk_anchor_top",
+    "side": "backpackmod:block/pixel_chunk_anchor_side"
+  }
+}

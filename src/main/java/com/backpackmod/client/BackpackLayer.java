@@ -39,15 +39,13 @@ public class BackpackLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
         pose.pushPose();
         getParentModel().body.translateAndRotate(pose); // follows sneaking / body rotation
 
-        // Subtle live walking/sprinting bounce & sway (skippable via Pixel Performance settings)
-        if (PixelClientPerfConfig.get().backpackPhysicsAnimation) {
-            float bobY = PixelToolAnimation.computeBackpackBobY(state.walkAnimationPos, state.walkAnimationSpeed);
-            float tiltZ = PixelToolAnimation.computeBackpackTiltDeg(state.walkAnimationPos, state.walkAnimationSpeed);
-            float pitchX = PixelToolAnimation.computeBackpackPitchDeg(state.walkAnimationSpeed);
-            pose.translate(0.0f, -bobY, 0.0f);
-            pose.mulPose(Axis.XP.rotationDegrees(pitchX));
-            pose.mulPose(Axis.ZP.rotationDegrees(tiltZ));
-        }
+        // Subtle live walking/sprinting bounce & sway
+        float bobY = PixelToolAnimation.computeBackpackBobY(state.walkAnimationPos, state.walkAnimationSpeed);
+        float tiltZ = PixelToolAnimation.computeBackpackTiltDeg(state.walkAnimationPos, state.walkAnimationSpeed);
+        float pitchX = PixelToolAnimation.computeBackpackPitchDeg(state.walkAnimationSpeed);
+        pose.translate(0.0f, -bobY, 0.0f);
+        pose.mulPose(Axis.XP.rotationDegrees(pitchX));
+        pose.mulPose(Axis.ZP.rotationDegrees(tiltZ));
 
         collector.submitModel(model, Unit.INSTANCE, pose, model.renderType(TEXTURES[tier]), light,
                 OverlayTexture.NO_OVERLAY, state.outlineColor, null);

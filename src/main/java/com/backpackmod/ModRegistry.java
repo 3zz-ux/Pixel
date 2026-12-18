@@ -47,8 +47,17 @@ public final class ModRegistry {
     public static RecipeSerializer<UpgradeRecipe> UPGRADE_RECIPE;
 
     public static Block PIXEL_WAYSTONE_BLOCK;
+    public static Block PIXEL_WORKBENCH_BLOCK;
+    public static Block PIXEL_GRAVESTONE_BLOCK;
+    public static Block PIXEL_CHUNK_ANCHOR_BLOCK;
 
     public static Item GOLD_COIN;
+    public static Item PIXEL_WORKBENCH_ITEM;
+    public static Item PIXEL_GRAVESTONE_ITEM;
+    public static Item PIXEL_CHUNK_ANCHOR_ITEM;
+    public static Item PIXEL_VILLAGER_ORB;
+    public static Item PIXEL_PADLOCK;
+    public static Item PIXEL_TITLE_TICKET;
     public static Item PIXEL_SHOP;
     public static Item PIXEL_SHOP_EDITOR;
     public static Item PIXEL_TRADE;
@@ -108,6 +117,25 @@ public final class ModRegistry {
                         .lightLevel(s -> 10)
                         .noOcclusion());
 
+        PIXEL_WORKBENCH_BLOCK = block("pixel_workbench", PixelWorkbenchBlock::new,
+                BlockBehaviour.Properties.of()
+                        .strength(2.5f, 8.0f)
+                        .sound(SoundType.WOOD)
+                        .lightLevel(s -> 4));
+
+        PIXEL_GRAVESTONE_BLOCK = block("pixel_gravestone", PixelGravestoneBlock::new,
+                BlockBehaviour.Properties.of()
+                        .strength(4.0f, 3600000.0f)
+                        .sound(SoundType.STONE)
+                        .lightLevel(s -> 7)
+                        .noOcclusion());
+
+        PIXEL_CHUNK_ANCHOR_BLOCK = block("pixel_chunk_anchor", PixelChunkAnchorBlock::new,
+                BlockBehaviour.Properties.of()
+                        .strength(3.5f, 18.0f)
+                        .sound(SoundType.AMETHYST)
+                        .lightLevel(s -> 9));
+
         for (BackpackTier t : BackpackTier.values()) {
             Item.Properties p = new Item.Properties().stacksTo(1)
                     .component(DataComponents.CONTAINER, ItemContainerContents.EMPTY)
@@ -140,6 +168,21 @@ public final class ModRegistry {
         }
 
         GOLD_COIN = item("gold_coin", Item::new, new Item.Properties());
+        PIXEL_WORKBENCH_ITEM = item("pixel_workbench",
+                props -> new BlockItem(PIXEL_WORKBENCH_BLOCK, props),
+                new Item.Properties().rarity(Rarity.RARE));
+        PIXEL_GRAVESTONE_ITEM = item("pixel_gravestone",
+                props -> new BlockItem(PIXEL_GRAVESTONE_BLOCK, props),
+                new Item.Properties().rarity(Rarity.RARE));
+        PIXEL_CHUNK_ANCHOR_ITEM = item("pixel_chunk_anchor",
+                props -> new BlockItem(PIXEL_CHUNK_ANCHOR_BLOCK, props),
+                new Item.Properties().rarity(Rarity.EPIC));
+        PIXEL_VILLAGER_ORB = item("pixel_villager_orb", PixelVillagerOrbItem::new,
+                new Item.Properties().stacksTo(1).rarity(Rarity.RARE));
+        PIXEL_PADLOCK = item("pixel_padlock", PixelPadlockItem::new,
+                new Item.Properties().rarity(Rarity.UNCOMMON));
+        PIXEL_TITLE_TICKET = item("pixel_title_ticket", PixelTitleTicketItem::new,
+                new Item.Properties().rarity(Rarity.EPIC));
         PIXEL_SHOP = item("pixel_shop", PixelShopItem::new, new Item.Properties());
         PIXEL_SHOP_EDITOR = item("pixel_shop_editor", ShopEditorItem::new, new Item.Properties());
         PIXEL_TRADE = item("pixel_trade", PixelTradeItem::new, new Item.Properties());
