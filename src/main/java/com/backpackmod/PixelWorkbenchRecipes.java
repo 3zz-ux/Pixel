@@ -219,16 +219,13 @@ public final class PixelWorkbenchRecipes {
                 IngredientReq.of(Items.GOLD_INGOT, 4)));
 
         list.add(standard("pixel_land_claim", CAT_UTILITIES, ModRegistry.PIXEL_LAND_CLAIM, 1, "gui.backpackmod.wb_sub_claim",
-                IngredientReq.of(Items.GOLD_INGOT, 16), IngredientReq.of(Items.DIAMOND, 8),
-                IngredientReq.of(Items.AMETHYST_SHARD, 32), IngredientReq.of(Items.COMPASS, 4)));
+                IngredientReq.of(Items.GOLD_INGOT, 16), IngredientReq.of(Items.DIAMOND, 8)));
 
         list.add(standard("pixel_waystone", CAT_UTILITIES, ModRegistry.PIXEL_WAYSTONE_ITEM, 1, "gui.backpackmod.wb_sub_tp_block",
-                IngredientReq.of(Items.STONE_BRICKS, 16), IngredientReq.of(Items.AMETHYST_SHARD, 16),
-                IngredientReq.of(Items.ENDER_PEARL, 8), IngredientReq.of(ModRegistry.GOLD_COIN, 2)));
+                IngredientReq.of(ModRegistry.GOLD_COIN, 8)));
 
         list.add(standard("pixel_return_stone", CAT_UTILITIES, ModRegistry.PIXEL_RETURN_STONE, 1, "gui.backpackmod.wb_sub_tp_stone",
-                IngredientReq.of(Items.ENDER_PEARL, 16), IngredientReq.of(Items.AMETHYST_SHARD, 16),
-                IngredientReq.of(Items.DIAMOND, 4), IngredientReq.of(ModRegistry.GOLD_COIN, 3)));
+                IngredientReq.of(ModRegistry.GOLD_COIN, 10)));
 
         list.add(standard("pixel_shop", CAT_UTILITIES, ModRegistry.PIXEL_SHOP, 1, "gui.backpackmod.wb_sub_shop",
                 IngredientReq.of(Items.CHEST, 1), IngredientReq.of(Items.GOLD_INGOT, 2), IngredientReq.planks(4)));
@@ -241,12 +238,12 @@ public final class PixelWorkbenchRecipes {
                 IngredientReq.of(Items.REDSTONE, 32), IngredientReq.of(ModRegistry.GOLD_COIN, 4)));
 
         list.add(standard("pixel_villager_orb", CAT_UTILITIES, ModRegistry.PIXEL_VILLAGER_ORB, 1, "gui.backpackmod.wb_sub_villager_orb",
-                IngredientReq.of(Items.ENDER_PEARL, 16), IngredientReq.of(Items.GOLD_INGOT, 8),
+                IngredientReq.of(Items.ENDER_PEARL, 2), IngredientReq.of(Items.GOLD_INGOT, 8),
                 IngredientReq.of(Items.DIAMOND, 4), IngredientReq.of(ModRegistry.GOLD_COIN, 2)));
 
         list.add(standard("pixel_chunk_anchor", CAT_UTILITIES, ModRegistry.PIXEL_CHUNK_ANCHOR_ITEM, 1, "gui.backpackmod.wb_sub_chunk_anchor",
                 IngredientReq.of(Items.OBSIDIAN, 16), IngredientReq.of(Items.REDSTONE, 16),
-                IngredientReq.of(Items.ENDER_EYE, 8), IngredientReq.of(ModRegistry.GOLD_COIN, 4)));
+                IngredientReq.of(Items.ENDER_EYE, 2), IngredientReq.of(ModRegistry.GOLD_COIN, 4)));
 
         list.add(standard("pixel_padlock", CAT_UTILITIES, ModRegistry.PIXEL_PADLOCK, 1, "gui.backpackmod.wb_sub_padlock",
                 IngredientReq.of(Items.IRON_INGOT, 8), IngredientReq.of(Items.GOLD_INGOT, 2)));

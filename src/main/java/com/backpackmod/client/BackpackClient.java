@@ -5,6 +5,8 @@ import com.backpackmod.BackpackMod;
 import com.backpackmod.ClaimPayloads;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
+import com.backpackmod.PadlockPayloads;
+import com.backpackmod.PixelAdminPayloads;
 import com.backpackmod.PixelSocialPayloads;
 import com.backpackmod.ShopPayloads;
 import com.backpackmod.TradePayloads;
@@ -31,6 +33,7 @@ public class BackpackClient implements ClientModInitializer {
     private static KeyMapping nightVisionKey;
     private static KeyMapping hudToggleKey;
     private static KeyMapping pixelHubKey;
+    private static KeyMapping adminPanelKey;
     private static boolean nightVisionActive = false;
 
     public static boolean isNightVisionActive() {
@@ -111,12 +114,38 @@ public class BackpackClient implements ClientModInitializer {
                     }
                 }));
 
+        ClientPlayNetworking.registerGlobalReceiver(PadlockPayloads.SyncPadlockPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (payload.closeScreen()) {
+                        if (mc.gui.screen() instanceof PixelPadlockScreen) mc.gui.setScreen(null);
+                        return;
+                    }
+                    if (mc.gui.screen() instanceof PixelPadlockScreen ps) {
+                        ps.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelPadlockScreen(payload));
+                    }
+                }));
+
+        ClientPlayNetworking.registerGlobalReceiver(PixelAdminPayloads.SyncAdminPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> {
+                    var mc = ctx.client();
+                    if (mc.player == null || !mc.player.isCreative()) return;
+                    if (mc.gui.screen() instanceof PixelAdminScreen as) {
+                        as.updateData(payload);
+                    } else if (payload.openScreen()) {
+                        mc.gui.setScreen(new PixelAdminScreen(payload));
+                    }
+                }));
+
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.open", InputConstants.KEY_B, pixelCategory));
         nightVisionKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.night_vision", InputConstants.KEY_V, pixelCategory));
         hudToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.toggle_hud", InputConstants.KEY_H, pixelCategory));
         pixelHubKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.pixel_menu", InputConstants.KEY_P, pixelCategory));
+        adminPanelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.admin_panel", InputConstants.KEY_O, pixelCategory));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (openKey.consumeClick()) {
@@ -127,6 +156,13 @@ public class BackpackClient implements ClientModInitializer {
                 if (mc.player != null) {
                     ClientPlayNetworking.send(new PixelSocialPayloads.SocialActionPayload(
                             PixelSocialPayloads.ACT_OPEN_HUB, "", "", PixelSocialPayloads.TAB_SETTINGS));
+                }
+            }
+
+            while (adminPanelKey.consumeClick()) {
+                if (mc.player != null && mc.player.isCreative()) {
+                    ClientPlayNetworking.send(new PixelAdminPayloads.AdminActionPayload(
+                            PixelAdminPayloads.ACT_OPEN, "", ""));
                 }
             }
 

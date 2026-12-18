@@ -846,6 +846,10 @@ public final class PixelSocialManager {
                 }
                 syncHub(sp, false, PixelSocialPayloads.TAB_SOCIAL);
             }
+            case PixelSocialPayloads.ACT_UNDO_STRUCTURE -> {
+                StructureBuilder.undoLast(sp);
+                syncHub(sp, false, PixelSocialPayloads.TAB_SETTINGS);
+            }
         }
     }
 

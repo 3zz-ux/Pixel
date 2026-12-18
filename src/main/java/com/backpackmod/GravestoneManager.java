@@ -11,26 +11,18 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,9 +31,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.component.LodestoneTracker;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -50,16 +39,17 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * World-persisted Pixel Gravestone manager:
- * - Captures all items on death into a protected gravestone block (zero scatter/despawn).
- * - Gives owner a temporary Lodestone Grave Compass on respawn pointing directly to their grave.
- * - Emits a tall glowing owner-only light beam above the grave so it's easy to spot from afar.
+ * - Captures ALL items AND full player XP on death into a protected gravestone block (zero scatter/despawn).
+ * - Draws animated glowing particle guide lines straight from the player toward their gravestone
+ *   plus a tall vertical light beam above the grave (no compass item clutter!).
  * - Strictly protects graves from breaking, stealing, and explosions by non-owners.
  */
 public final class GravestoneManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String GRAVE_COMPASS_TAG = "pixel_grave_id";
     private static final DustParticleOptions BEAM_CYAN = new DustParticleOptions(0x38BDF8, 1.55f);
     private static final DustParticleOptions BEAM_GOLD = new DustParticleOptions(0xF2C14E, 1.35f);
+    private static final DustParticleOptions TRAIL_CYAN = new DustParticleOptions(0x38BDF8, 1.15f);
+    private static final DustParticleOptions TRAIL_GOLD = new DustParticleOptions(0xF2C14E, 1.15f);
 
     public static final class GraveEntry {
         public String id;
@@ -70,6 +60,7 @@ public final class GravestoneManager {
         public int y;
         public int z;
         public long createdMs;
+        public int storedXp = 0;
         public List<ItemStack> items = new ArrayList<>();
 
         public BlockPos pos() { return new BlockPos(x, y, z); }
@@ -77,7 +68,6 @@ public final class GravestoneManager {
     }
 
     private static final Map<String, GraveEntry> GRAVES_BY_POS = new ConcurrentHashMap<>();
-    private static final Map<String, String> PENDING_COMPASS_GRAVE_ID = new ConcurrentHashMap<>(); // playerUuid -> graveId
     private static Path saveFile;
     private static HolderLookup.Provider registryAccess;
 
@@ -85,7 +75,6 @@ public final class GravestoneManager {
         registryAccess = server.registryAccess();
         saveFile = server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("pixel_gravestones.json");
         GRAVES_BY_POS.clear();
-        PENDING_COMPASS_GRAVE_ID.clear();
         if (saveFile == null || !Files.exists(saveFile)) return;
         try {
             JsonObject root = JsonParser.parseString(Files.readString(saveFile)).getAsJsonObject();
@@ -104,6 +93,7 @@ public final class GravestoneManager {
                 g.y = o.has("y") ? o.get("y").getAsInt() : 64;
                 g.z = o.has("z") ? o.get("z").getAsInt() : 0;
                 g.createdMs = o.has("createdMs") ? o.get("createdMs").getAsLong() : System.currentTimeMillis();
+                g.storedXp = o.has("storedXp") ? o.get("storedXp").getAsInt() : 0;
                 if (o.has("items") && o.get("items").isJsonArray()) {
                     for (JsonElement ie : o.getAsJsonArray("items")) {
                         ItemStack.CODEC.parse(ops, ie).result().ifPresent(s -> {
@@ -136,6 +126,7 @@ public final class GravestoneManager {
                 o.addProperty("y", g.y);
                 o.addProperty("z", g.z);
                 o.addProperty("createdMs", g.createdMs);
+                o.addProperty("storedXp", g.storedXp);
                 JsonArray itemsArr = new JsonArray();
                 for (ItemStack s : g.items) {
                     if (s == null || s.isEmpty()) continue;
@@ -170,8 +161,8 @@ public final class GravestoneManager {
     }
 
     /**
-     * Called right when a player dies (from ALLOW_DEATH fallback or BEFORE inventory drop):
-     * Captures all items into a Pixel Gravestone and clears inventory so vanilla drops nothing.
+     * Captures all inventory items AND full XP points into a protected Pixel Gravestone on death,
+     * clearing both inventory and player XP so vanilla drops zero items and zero XP orbs.
      */
     public static void captureOnDeath(ServerPlayer sp) {
         if (sp == null || !ModConfig.get().gravestoneEnabled) return;
@@ -184,14 +175,17 @@ public final class GravestoneManager {
         List<ItemStack> saved = new ArrayList<>();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
-            if (s.isEmpty() || isGraveCompass(s)) continue;
-            saved.add(s.copy());
+            if (!s.isEmpty()) saved.add(s.copy());
         }
-        if (saved.isEmpty()) return;
+        int savedXp = calculateTotalXp(sp);
+        if (saved.isEmpty() && savedXp <= 0) return;
 
-        // Clear inventory so nothing scatters on the ground
+        // Clear inventory & XP so vanilla drops nothing
         inv.clearContent();
         inv.setChanged();
+        sp.experienceLevel = 0;
+        sp.experienceProgress = 0.0f;
+        sp.totalExperience = 0;
 
         BlockPos target = findSafeGravePos(level, sp.blockPosition());
         String dim = level.dimension().identifier().toString();
@@ -205,45 +199,27 @@ public final class GravestoneManager {
         entry.y = target.getY();
         entry.z = target.getZ();
         entry.createdMs = System.currentTimeMillis();
+        entry.storedXp = savedXp;
         entry.items = saved;
 
-        // Ensure support block if floating over void
         if (target.getY() <= level.getMinY() + 1 && level.getBlockState(target.below()).isAir()) {
             level.setBlockAndUpdate(target.below(), Blocks.COBBLESTONE.defaultBlockState());
         }
         level.setBlockAndUpdate(target, ModRegistry.PIXEL_GRAVESTONE_BLOCK.defaultBlockState());
         GRAVES_BY_POS.put(entry.posKey(), entry);
-        PENDING_COMPASS_GRAVE_ID.put(sp.getStringUUID(), entry.id);
         save();
 
         sp.sendSystemMessage(Component.translatable("message.backpackmod.grave_created",
                 target.getX(), target.getY(), target.getZ(), saved.size()).withStyle(ChatFormatting.AQUA));
     }
 
-    /** Gives the owner a temporary Lodestone Grave Compass upon respawn pointing to their latest grave. */
-    public static void giveCompassOnRespawn(ServerPlayer sp) {
+    /** Notifies player upon respawn that glowing guide lines are actively leading to their gravestone. */
+    public static void notifyTrailOnRespawn(ServerPlayer sp) {
         if (sp == null) return;
-        String graveId = PENDING_COMPASS_GRAVE_ID.remove(sp.getStringUUID());
-        if (graveId == null) return;
-        GraveEntry entry = findById(graveId);
-        if (entry == null) return;
-
-        ItemStack compass = new ItemStack(Items.COMPASS);
-        ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION, Identifier.parse(entry.dimension));
-        compass.set(DataComponents.LODESTONE_TRACKER,
-                new LodestoneTracker(Optional.of(GlobalPos.of(dimKey, entry.pos())), false));
-        compass.set(DataComponents.CUSTOM_NAME,
-                Component.translatable("item.backpackmod.grave_compass", entry.x, entry.y, entry.z)
-                        .withStyle(ChatFormatting.GOLD));
-        CompoundTag tag = new CompoundTag();
-        tag.putString(GRAVE_COMPASS_TAG, entry.id);
-        compass.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-
-        if (!sp.getInventory().add(compass)) {
-            sp.drop(compass, false);
+        if (!getForOwner(sp.getStringUUID()).isEmpty()) {
+            sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_trail_hint")
+                    .withStyle(ChatFormatting.AQUA));
         }
-        sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_compass_given")
-                .withStyle(ChatFormatting.GOLD));
     }
 
     public static void tryClaim(ServerPlayer sp, BlockPos pos) {
@@ -274,7 +250,6 @@ public final class GravestoneManager {
 
     private static void restoreAndRemove(ServerPlayer sp, BlockPos pos, GraveEntry g) {
         GRAVES_BY_POS.remove(g.posKey());
-        removeGraveCompass(sp, g.id);
 
         for (ItemStack stack : g.items) {
             if (stack == null || stack.isEmpty()) continue;
@@ -284,42 +259,101 @@ public final class GravestoneManager {
             }
         }
         sp.getInventory().setChanged();
+
+        if (g.storedXp > 0) {
+            sp.giveExperiencePoints(g.storedXp);
+        }
+
         sp.level().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-        sp.level().playSound(null, pos, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7f, 1.25f);
+        sp.level().playSound(null, pos, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.75f, 1.25f);
         sp.level().sendParticles(ParticleTypes.END_ROD,
-                pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, 22, 0.35, 0.5, 0.35, 0.06);
-        sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_claimed", g.items.size())
+                pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, 24, 0.35, 0.5, 0.35, 0.06);
+        sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_claimed_xp", g.items.size(), g.storedXp)
                 .withStyle(ChatFormatting.GREEN));
         save();
     }
 
-    /** Renders a glowing owner-only vertical light beam above active gravestones so owners spot them effortlessly. */
+    /**
+     * Renders owner-only glowing guiding trail lines straight from the player toward their nearest gravestone
+     * (pulsing forward smoothly!) PLUS a tall beacon column directly above the gravestone.
+     */
     public static void tick(MinecraftServer server) {
-        if (GRAVES_BY_POS.isEmpty() || server.getTickCount() % 8 != 0) return;
+        int tick = server.getTickCount();
+        if (GRAVES_BY_POS.isEmpty() || tick % 5 != 0) return;
 
         Map<String, ServerPlayer> online = new LinkedHashMap<>();
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             online.put(sp.getStringUUID(), sp);
         }
 
-        Iterator<Map.Entry<String, GraveEntry>> it = GRAVES_BY_POS.entrySet().iterator();
-        while (it.hasNext()) {
-            GraveEntry g = it.next().getValue();
+        // Find each online player's nearest active grave in their current dimension for the guiding trail
+        Map<String, GraveEntry> nearestByOwner = new LinkedHashMap<>();
+        Map<String, Double> nearestDistSq = new LinkedHashMap<>();
+
+        for (GraveEntry g : GRAVES_BY_POS.values()) {
             ServerPlayer owner = online.get(g.ownerUuid);
-            if (owner == null) continue;
+            if (owner == null || !owner.isAlive()) continue;
             ServerLevel level = owner.level();
             if (!level.dimension().identifier().toString().equals(g.dimension)) continue;
 
-            double dx = owner.getX() - (g.x + 0.5);
-            double dz = owner.getZ() - (g.z + 0.5);
-            if (dx * dx + dz * dz > 192.0 * 192.0) continue;
+            double dx = (g.x + 0.5) - owner.getX();
+            double dy = (g.y + 0.8) - (owner.getY() + 1.0);
+            double dz = (g.z + 0.5) - owner.getZ();
+            double distSq = dx * dx + dy * dy + dz * dz;
 
-            // Owner-only vertical cyan & gold beacon beam rising 36 blocks high
-            double cx = g.x + 0.5;
-            double cz = g.z + 0.5;
-            for (int dy = 1; dy <= 36; dy += 2) {
-                DustParticleOptions dust = (dy % 4 == 1) ? BEAM_CYAN : BEAM_GOLD;
-                level.sendParticles(owner, dust, true, true, cx, g.y + dy * 0.85, cz, 1, 0.08, 0.12, 0.08, 0.0);
+            // Track nearest grave for the directional trail
+            Double prev = nearestDistSq.get(g.ownerUuid);
+            if (prev == null || distSq < prev) {
+                nearestDistSq.put(g.ownerUuid, distSq);
+                nearestByOwner.put(g.ownerUuid, g);
+            }
+
+            // Tall vertical beacon beam above the grave (every 10 ticks, visible up to 192 blocks)
+            if (tick % 10 == 0 && distSq <= 192.0 * 192.0) {
+                double cx = g.x + 0.5;
+                double cz = g.z + 0.5;
+                for (int h = 1; h <= 36; h += 2) {
+                    DustParticleOptions dust = (h % 4 == 1) ? BEAM_CYAN : BEAM_GOLD;
+                    level.sendParticles(owner, dust, true, true, cx, g.y + h * 0.85, cz, 1, 0.06, 0.1, 0.06, 0.0);
+                }
+            }
+        }
+
+        // Draw animated glowing guide line from player toward their nearest grave!
+        double phase = ((tick / 5) % 4) * 0.45;
+        for (Map.Entry<String, GraveEntry> e : nearestByOwner.entrySet()) {
+            ServerPlayer owner = online.get(e.getKey());
+            if (owner == null) continue;
+            GraveEntry g = e.getValue();
+            ServerLevel level = owner.level();
+
+            double sx = owner.getX();
+            double sy = owner.getY() + 1.05;
+            double sz = owner.getZ();
+            double tx = g.x + 0.5;
+            double ty = g.y + 0.9;
+            double tz = g.z + 0.5;
+
+            double dx = tx - sx;
+            double dy = ty - sy;
+            double dz = tz - sz;
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 2.2) continue;
+
+            double ux = dx / dist;
+            double uy = dy / dist;
+            double uz = dz / dist;
+
+            // Draw a glowing guiding ribbon extending up to 26 blocks in front of the player
+            double maxLen = Math.min(dist - 0.5, 26.0);
+            int stepIdx = 0;
+            for (double d = 2.0 + phase; d <= maxLen; d += 1.65) {
+                double px = sx + ux * d;
+                double py = sy + uy * d;
+                double pz = sz + uz * d;
+                DustParticleOptions col = (stepIdx % 2 == 0) ? TRAIL_CYAN : TRAIL_GOLD;
+                level.sendParticles(owner, col, true, true, px, py, pz, 1, 0.02, 0.02, 0.02, 0.0);
+                stepIdx++;
             }
         }
     }
@@ -332,29 +366,19 @@ public final class GravestoneManager {
         return list;
     }
 
-    private static GraveEntry findById(String id) {
-        for (GraveEntry g : GRAVES_BY_POS.values()) {
-            if (id.equals(g.id)) return g;
+    /** Exact vanilla XP point calculation from current level + progress bar. */
+    private static int calculateTotalXp(ServerPlayer sp) {
+        int lvl = Math.max(0, sp.experienceLevel);
+        int base;
+        if (lvl <= 16) {
+            base = lvl * lvl + 6 * lvl;
+        } else if (lvl <= 31) {
+            base = (int) (2.5 * lvl * lvl - 40.5 * lvl + 360);
+        } else {
+            base = (int) (4.5 * lvl * lvl - 162.5 * lvl + 2220);
         }
-        return null;
-    }
-
-    private static boolean isGraveCompass(ItemStack stack) {
-        if (stack == null || !stack.is(Items.COMPASS)) return false;
-        CustomData cd = stack.get(DataComponents.CUSTOM_DATA);
-        return cd != null && cd.copyTag().contains(GRAVE_COMPASS_TAG);
-    }
-
-    private static void removeGraveCompass(ServerPlayer sp, String graveId) {
-        Inventory inv = sp.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.is(Items.COMPASS)) continue;
-            CustomData cd = s.get(DataComponents.CUSTOM_DATA);
-            if (cd != null && graveId.equals(cd.copyTag().getStringOr(GRAVE_COMPASS_TAG, ""))) {
-                inv.setItem(i, ItemStack.EMPTY);
-            }
-        }
+        int barPoints = Math.round(sp.experienceProgress * sp.getXpNeededForNextLevel());
+        return Math.max(0, base + barPoints);
     }
 
     private static BlockPos findSafeGravePos(ServerLevel level, BlockPos origin) {

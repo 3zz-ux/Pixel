@@ -39,6 +39,7 @@ public final class PixelSocialPayloads {
     public static final int ACT_DUEL_DECLINE = 32;
     public static final int ACT_TITLE_APPLY = 40;
     public static final int ACT_PADLOCK_TRUST = 50;
+    public static final int ACT_UNDO_STRUCTURE = 51;
 
     public record OnlinePlayerInfo(String uuid, String name, boolean pvpOn, boolean afk, String clanTag, boolean padlockTrusted) {}
     public record ClanMemberInfo(String uuid, String name, boolean leader, boolean online) {}

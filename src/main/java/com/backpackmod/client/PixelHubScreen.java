@@ -40,6 +40,7 @@ public class PixelHubScreen extends Screen {
     private int playersPage = 0;
     private int membersPage = 0;
     private int guideChapter = 0;
+    private static boolean guideArabic = false;
 
     // Clan creation drafts
     private EditBox clanNameBox;
@@ -158,6 +159,12 @@ public class PixelHubScreen extends Screen {
                 .bounds(bx, y + 150, 82, 20).build();
         griefBtn.active = data.isAdmin();
         addRenderableWidget(griefBtn);
+
+        // Undo Last Structure button (replaces /pixel undo with zero slash commands)
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.backpackmod.set_undo_btn").withStyle(ChatFormatting.GOLD),
+                b -> sendAction(PixelSocialPayloads.ACT_UNDO_STRUCTURE, "", "", 0))
+                .bounds(x + PANEL_W - 118, y + 234, 100, 18).build());
     }
 
     // ==================== TAB 1: CLANS ====================
@@ -345,22 +352,23 @@ public class PixelHubScreen extends Screen {
         }
     }
 
-    // ==================== TAB 4: PIXEL GUIDE / HELP MENU ====================
+    // ==================== TAB 4: PIXEL GUIDE / HELP MENU (WITH INSTANT AR/EN TOGGLE) ====================
 
     private void buildGuideWidgets(int x, int y) {
-        String[] chKeys = {
-                "gui.backpackmod.guide_ch0_title",
-                "gui.backpackmod.guide_ch1_title",
-                "gui.backpackmod.guide_ch2_title",
-                "gui.backpackmod.guide_ch3_title",
-                "gui.backpackmod.guide_ch4_title",
-                "gui.backpackmod.guide_ch5_title",
-                "gui.backpackmod.guide_ch6_title"
-        };
-        for (int i = 0; i < GUIDE_CHAPTERS; i++) {
+        // One-click Arabic / English Guide Translator Button!
+        Component langBtnText = guideArabic
+                ? Component.literal("English ⇄ عربي").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                : Component.literal("ترجمة عربي ⇄ EN").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        addRenderableWidget(Button.builder(langBtnText, b -> {
+            guideArabic = !guideArabic;
+            rebuildWidgets();
+        }).bounds(x + PANEL_W - 112, y + 61, 94, 16).build());
+
+        for (int i = 0; i < PixelGuideContent.CHAPTER_COUNT; i++) {
             final int ci = i;
             addRenderableWidget(Button.builder(
-                    Component.translatable(chKeys[i]).withStyle(guideChapter == ci ? ChatFormatting.GOLD : ChatFormatting.GRAY),
+                    Component.literal(PixelGuideContent.title(i, guideArabic))
+                            .withStyle(guideChapter == ci ? ChatFormatting.GOLD : ChatFormatting.GRAY),
                     b -> { guideChapter = ci; rebuildWidgets(); })
                     .bounds(x + 12, y + 58 + i * 28, 118, 22).build());
         }
@@ -639,13 +647,12 @@ public class PixelHubScreen extends Screen {
         int rw = PANEL_W - 148;
         PixelUiTheme.drawCard(g, rx, y + 58, rw, 196, PixelUiTheme.COL_CARD, PixelUiTheme.COL_GOLD_DIM);
 
-        String titleKey = "gui.backpackmod.guide_ch" + guideChapter + "_title";
-        String bodyKey = "gui.backpackmod.guide_ch" + guideChapter + "_body";
-
-        g.text(this.font, Component.translatable(titleKey), rx + 10, y + 66, PixelUiTheme.COL_TEXT_GOLD, true);
+        g.text(this.font, Component.literal(PixelGuideContent.title(guideChapter, guideArabic)),
+                rx + 10, y + 65, PixelUiTheme.COL_TEXT_GOLD, true);
         PixelUiTheme.drawDivider(g, rx + 8, y + 80, rw - 16);
 
-        List<FormattedCharSequence> lines = this.font.split(Component.translatable(bodyKey), rw - 20);
+        List<FormattedCharSequence> lines = this.font.split(
+                Component.literal(PixelGuideContent.body(guideChapter, guideArabic)), rw - 20);
         int ly = y + 88;
         for (FormattedCharSequence line : lines) {
             if (ly > y + 240) break;

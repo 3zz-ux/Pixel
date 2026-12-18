@@ -1,7 +1,6 @@
 package com.backpackmod;
 
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -60,6 +59,10 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(WorkbenchPayloads.CraftWorkbenchPayload.TYPE, WorkbenchPayloads.CraftWorkbenchPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelSocialPayloads.SyncSocialPayload.TYPE, PixelSocialPayloads.SyncSocialPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PixelSocialPayloads.SocialActionPayload.TYPE, PixelSocialPayloads.SocialActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PadlockPayloads.SyncPadlockPayload.TYPE, PadlockPayloads.SyncPadlockPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PadlockPayloads.PadlockActionPayload.TYPE, PadlockPayloads.PadlockActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelAdminPayloads.SyncAdminPayload.TYPE, PixelAdminPayloads.SyncAdminPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PixelAdminPayloads.AdminActionPayload.TYPE, PixelAdminPayloads.AdminActionPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -79,6 +82,10 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> PixelWorkbenchManager.handleCraft(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(PixelSocialPayloads.SocialActionPayload.TYPE,
                 (payload, ctx) -> PixelSocialManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(PadlockPayloads.PadlockActionPayload.TYPE,
+                (payload, ctx) -> PadlockManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(PixelAdminPayloads.AdminActionPayload.TYPE,
+                (payload, ctx) -> PixelAdminManager.handleAction(ctx.player(), payload));
 
         // World persistence lifecycle
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -104,8 +111,7 @@ public class BackpackMod implements ModInitializer {
             TradeManager.clearAll();
         });
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                PixelCommands.register(dispatcher));
+        // Slash commands intentionally removed — all controls live in the Pixel Hub [P] and Creative-only Admin Panel [O]!
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             PixelShopManager.notifyPendingOnJoin(handler.player);
@@ -146,6 +152,12 @@ public class BackpackMod implements ModInitializer {
             if (held.is(ModRegistry.PIXEL_LAND_CLAIM)) return InteractionResult.PASS;
             var hitPos = hitResult.getBlockPos();
             var state = level.getBlockState(hitPos);
+            // Shift + Right-Click your locked container/door (when not placing a block) to open the Padlock Manager GUI
+            if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp
+                    && !isBlockModifyingItem(held)
+                    && PadlockManager.tryOpenManagerOnSneak(sp, level, hitPos)) {
+                return InteractionResult.SUCCESS;
+            }
             // Personal Padlock protection (works even inside shared Clan/Friend Land Claims!)
             if (!held.is(ModRegistry.PIXEL_PADLOCK) && !PadlockManager.canOpen(player, level, hitPos)) {
                 return InteractionResult.FAIL;
@@ -249,7 +261,7 @@ public class BackpackMod implements ModInitializer {
         });
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-            GravestoneManager.giveCompassOnRespawn(newPlayer);
+            GravestoneManager.notifyTrailOnRespawn(newPlayer);
             PixelSocialManager.refreshPlayerName(newPlayer);
         });
 

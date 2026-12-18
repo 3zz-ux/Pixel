@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -38,10 +39,10 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * World-persisted Personal Container & Door Padlock system:
- * - Lets players personally lock chests, double chests, barrels, shulker boxes, furnaces, hoppers,
- *   and doors EVEN inside a shared Clan or Friend Land Claim!
- * - Blocks unauthorized opening, breaking, hopper-draining, and explosions.
- * - Supports trusting specific friends per lock or unlocking to refund the Padlock item.
+ * - Lock any chest, double chest, barrel, shulker box, furnace, hopper, or door personally
+ *   EVEN inside a shared Clan or Friend Land Claim!
+ * - Shift + Right-Click your locked block (with ANY hand!) or Right-Click it with a Padlock
+ *   to open the dedicated Padlock Manager GUI: add/remove trusted friends OR unlock & return the Padlock!
  */
 public final class PadlockManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -112,7 +113,6 @@ public final class PadlockManager {
                 || b instanceof FenceGateBlock;
     }
 
-    /** Returns the LockEntry for pos OR its connected double-chest / double-door half. */
     public static LockEntry getLock(Level level, BlockPos pos) {
         if (level == null || pos == null) return null;
         LockEntry direct = LOCKS.get(posKey(level, pos));
@@ -124,6 +124,22 @@ public final class PadlockManager {
 
     public static boolean isLocked(Level level, BlockPos pos) {
         return getLock(level, pos) != null;
+    }
+
+    public static boolean isOwnerOrAdmin(ServerPlayer sp, LockEntry lock) {
+        return sp != null && lock != null && (lock.ownerUuid.equals(sp.getStringUUID()) || PixelCommands.isCreativeOrAdmin(sp));
+    }
+
+    /**
+     * Called from UseBlockCallback:
+     * If the owner Shift+Right-Clicks their locked block (even with an empty hand!), opens the Padlock Manager GUI!
+     */
+    public static boolean tryOpenManagerOnSneak(ServerPlayer sp, Level level, BlockPos pos) {
+        if (sp == null || !sp.isShiftKeyDown()) return false;
+        LockEntry lock = getLock(level, pos);
+        if (lock == null || !isOwnerOrAdmin(sp, lock)) return false;
+        openGui(sp, lock, true);
+        return true;
     }
 
     public static boolean canOpen(Player player, Level level, BlockPos pos) {
@@ -164,7 +180,7 @@ public final class PadlockManager {
         }
     }
 
-    /** Right-clicking a lockable block with a Pixel Padlock: locks it, or if owned & already locked, unlocks & refunds! */
+    /** Right-clicking a lockable block with a Pixel Padlock: locks it, or if already owned -> opens Padlock Manager GUI! */
     public static InteractionResult onPadlockUse(ServerPlayer sp, BlockPos pos, ItemStack held) {
         Level level = sp.level();
         BlockState state = level.getBlockState(pos);
@@ -179,16 +195,8 @@ public final class PadlockManager {
 
         LockEntry existing = getLock(level, pos);
         if (existing != null) {
-            if (existing.ownerUuid.equals(sp.getStringUUID()) || PixelCommands.isCreativeOrAdmin(sp)) {
-                LOCKS.remove(existing.posKey());
-                save();
-                if (!sp.isCreative()) {
-                    ItemStack refund = new ItemStack(ModRegistry.PIXEL_PADLOCK);
-                    if (!sp.getInventory().add(refund)) sp.drop(refund, false);
-                }
-                level.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7f, 1.25f);
-                sp.sendOverlayMessage(Component.translatable("message.backpackmod.padlock_unlocked")
-                        .withStyle(ChatFormatting.AQUA));
+            if (isOwnerOrAdmin(sp, existing)) {
+                openGui(sp, existing, true);
                 return InteractionResult.SUCCESS;
             } else {
                 sp.sendOverlayMessage(Component.translatable("message.backpackmod.padlock_denied", existing.ownerName)
@@ -197,7 +205,6 @@ public final class PadlockManager {
             }
         }
 
-        // Canonical position (lower door half if door)
         BlockPos canon = canonicalPos(level, pos, state);
         LockEntry entry = new LockEntry();
         entry.ownerUuid = sp.getStringUUID();
@@ -218,7 +225,90 @@ public final class PadlockManager {
         return InteractionResult.SUCCESS;
     }
 
-    /** Trusts or untrusts a target player on all locks owned by the caller (or the nearest targeted lock). */
+    // ==================== DEDICATED PADLOCK MANAGER GUI SYNC & ACTIONS ====================
+
+    public static void openGui(ServerPlayer sp, LockEntry lock, boolean openScreen) {
+        if (sp == null || lock == null) return;
+        MinecraftServer server = sp.level().getServer();
+
+        List<PadlockPayloads.PlayerEntry> trusted = new ArrayList<>();
+        for (Map.Entry<String, String> e : lock.trusted.entrySet()) {
+            trusted.add(new PadlockPayloads.PlayerEntry(e.getKey(), e.getValue()));
+        }
+
+        List<PadlockPayloads.PlayerEntry> addable = new ArrayList<>();
+        if (server != null) {
+            for (ServerPlayer op : server.getPlayerList().getPlayers()) {
+                String u = op.getStringUUID();
+                if (u.equals(lock.ownerUuid) || lock.trusted.containsKey(u)) continue;
+                addable.add(new PadlockPayloads.PlayerEntry(u, op.getName().getString()));
+            }
+        }
+
+        ServerPlayNetworking.send(sp, new PadlockPayloads.SyncPadlockPayload(
+                openScreen, false, lock.posKey(), lock.x, lock.y, lock.z, lock.ownerName, trusted, addable));
+    }
+
+    public static void handleAction(ServerPlayer sp, PadlockPayloads.PadlockActionPayload payload) {
+        if (sp == null) return;
+        LockEntry lock = LOCKS.get(payload.lockKey());
+        if (lock == null || !isOwnerOrAdmin(sp, lock)) {
+            ServerPlayNetworking.send(sp, new PadlockPayloads.SyncPadlockPayload(
+                    false, true, "", 0, 0, 0, "", List.of(), List.of()));
+            return;
+        }
+
+        switch (payload.action()) {
+            case PadlockPayloads.ACT_ADD_TRUST -> {
+                String arg = payload.targetArg() == null ? "" : payload.targetArg().trim();
+                MinecraftServer server = sp.level().getServer();
+                ServerPlayer target = null;
+                if (server != null) {
+                    for (ServerPlayer op : server.getPlayerList().getPlayers()) {
+                        if (op.getStringUUID().equals(arg) || op.getName().getString().equalsIgnoreCase(arg)) {
+                            target = op;
+                            break;
+                        }
+                    }
+                }
+                if (target != null && !target.getStringUUID().equals(lock.ownerUuid)) {
+                    lock.trusted.put(target.getStringUUID(), target.getName().getString());
+                    save();
+                    sp.level().playSound(null, sp.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6f, 1.2f);
+                    sp.sendOverlayMessage(Component.translatable("message.backpackmod.padlock_trusted_add", target.getName().getString())
+                            .withStyle(ChatFormatting.GREEN));
+                } else {
+                    sp.sendOverlayMessage(Component.translatable("message.backpackmod.player_offline").withStyle(ChatFormatting.RED));
+                }
+                openGui(sp, lock, false);
+            }
+            case PadlockPayloads.ACT_REMOVE_TRUST -> {
+                String removed = lock.trusted.remove(payload.targetArg());
+                if (removed != null) {
+                    save();
+                    sp.level().playSound(null, sp.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6f, 0.9f);
+                    sp.sendOverlayMessage(Component.translatable("message.backpackmod.padlock_trusted_rem", removed)
+                            .withStyle(ChatFormatting.YELLOW));
+                }
+                openGui(sp, lock, false);
+            }
+            case PadlockPayloads.ACT_UNLOCK_REFUND -> {
+                LOCKS.remove(lock.posKey());
+                save();
+                ItemStack refund = new ItemStack(ModRegistry.PIXEL_PADLOCK);
+                if (!sp.getInventory().add(refund)) {
+                    sp.drop(refund, false);
+                }
+                sp.getInventory().setChanged();
+                sp.level().playSound(null, new BlockPos(lock.x, lock.y, lock.z), SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.8f, 1.25f);
+                sp.sendOverlayMessage(Component.translatable("message.backpackmod.padlock_unlocked")
+                        .withStyle(ChatFormatting.AQUA));
+                ServerPlayNetworking.send(sp, new PadlockPayloads.SyncPadlockPayload(
+                        false, true, "", 0, 0, 0, "", List.of(), List.of()));
+            }
+        }
+    }
+
     public static boolean toggleTrustOnLocks(ServerPlayer owner, String targetUuid, String targetName) {
         int count = 0;
         boolean added = false;
