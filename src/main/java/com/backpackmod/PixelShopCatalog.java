@@ -17,40 +17,10 @@ public final class PixelShopCatalog {
         public ItemStack createStack() { return new ItemStack(item(), count); }
     }
 
-    public static final List<Offer> BUY_OFFERS = List.of(
-            new Offer(() -> ModRegistry.PIXEL_TITLE_TICKET, 1, 5, false),
-            new Offer(() -> Items.IRON_INGOT, 16, 4, false),
-            new Offer(() -> Items.GOLD_INGOT, 8, 5, false),
-            new Offer(() -> Items.DIAMOND, 4, 12, false),
-            new Offer(() -> Items.NETHERITE_SCRAP, 2, 16, false),
-            new Offer(() -> Items.ENDER_PEARL, 8, 4, false),
-            new Offer(() -> Items.BLAZE_ROD, 4, 5, false),
-            new Offer(() -> Items.EXPERIENCE_BOTTLE, 16, 4, false),
-            new Offer(() -> Items.GOLDEN_APPLE, 4, 6, false),
-            new Offer(() -> Items.TOTEM_OF_UNDYING, 1, 24, false),
-            new Offer(() -> Items.ELYTRA, 1, 48, false),
-            new Offer(() -> Items.SHULKER_SHELL, 2, 12, false),
-            new Offer(() -> ModRegistry.PIXEL_RETURN_STONE, 1, 10, false),
-            new Offer(() -> ModRegistry.PIXEL_HOUSE, 1, 20, false),
-            new Offer(() -> ModRegistry.PIXEL_STORAGE, 1, 16, false),
-            new Offer(() -> ModRegistry.PIXEL_PORTAL, 1, 18, false),
-            new Offer(() -> ModRegistry.PIXEL_TOWER, 1, 22, false)
-    );
+    // Shop starts 100% empty — only Admins in Creative mode add items to the Server Shop!
+    public static final List<Offer> BUY_OFFERS = List.of();
 
-    public static final List<Offer> SELL_OFFERS = List.of(
-            new Offer(() -> Items.COBBLESTONE, 64, 1, true),
-            new Offer(() -> Items.COAL, 32, 2, true),
-            new Offer(() -> Items.COPPER_INGOT, 32, 2, true),
-            new Offer(() -> Items.IRON_INGOT, 16, 2, true),
-            new Offer(() -> Items.GOLD_INGOT, 8, 3, true),
-            new Offer(() -> Items.LAPIS_LAZULI, 32, 3, true),
-            new Offer(() -> Items.REDSTONE, 32, 2, true),
-            new Offer(() -> Items.DIAMOND, 2, 4, true),
-            new Offer(() -> Items.EMERALD, 4, 4, true),
-            new Offer(() -> Items.WHEAT, 32, 2, true),
-            new Offer(() -> Items.OAK_LOG, 64, 2, true),
-            new Offer(() -> Items.ROTTEN_FLESH, 32, 1, true)
-    );
+    public static final List<Offer> SELL_OFFERS = List.of();
 
     public static int countInInventory(Inventory inv, Item target) {
         int total = 0;

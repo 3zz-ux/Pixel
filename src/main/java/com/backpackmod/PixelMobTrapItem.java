@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,31 +32,29 @@ import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
- * Grand Pixel XP Mob Trap 2.0 (8-Spawner Dual-Tier Dry-Chute Edition — 24 x 35 x 24):
- * - Ground Floor Kill & Mega-Storage Hall (Y = -2..6):
- *     * 100% BONE-DRY drop chute landing on 4 Hoppers (Y = 2) topped with Gray Carpet (Y = 3).
- *     * Raised 0.4375-block Safe Strike Slit (Carpet at Y=3.0625 + Top Slab at Y=3.5..4.0 + Tinted Glass at Y=4):
- *       Blocks 100% of Creeper line-of-sight (ZERO explosions!), Baby Zombies, Spiders, AND Cave Spiders!
- *     * 4 Auto-Fed Double Chests (216 auto-collected slots) + 6 Backup Barrels (162 slots) = 378 slots total!
- *     * Built-in Safe Lava Cauldron Trash Can with Trapdoor Lid right next to the chests!
- * - Middle Tier (Y = 16..22):
- *     * 4 Mob Spawners (Zombie, 2x Skeleton, Creeper) with RequiredPlayerRange = 32 blocks!
- *     * Packed-Ice inward water floor stopped 100% cleanly by 4 Open Fence Gates inside the 2x2 chute (ZERO water drop!).
- * - Upper Tier (Y = 23..32):
- *     * 4 MORE Mob Spawners (Zombie, Skeleton, 2x Creeper) with RequiredPlayerRange = 32 blocks!
- *     * Exact 8-block Packed-Ice water canals with open trapdoors 1 block ABOVE the water (zero blockage!)
- *       + 4 Open Fence Gates at the chute lip so mobs plummet 21+ blocks straight to 1-Hit Kill with ZERO water!
+ * Grand Pixel XP Mob Trap 3.0 (Admin Spawn Edition — 16 Turbo Spawners + Sweep-Attack Platform + Indestructible):
+ * - Creative / Admin Mode ONLY to place (designed for the Pixel Server Spawn!).
+ * - 100% Unbreakable & Explosion-Proof for Survival/Adventure players (Creative Admins only can break/modify blocks).
+ * - Raised 4-Block-Wide Sweep-Attack Killing Platform + Grand Stairs directly flush with the 2-wide Safe Strike Slit
+ *   so players stand right up against the mobs and Sweeping-Edge hit the ENTIRE pile at once!
+ * - 4 Auto-Fed Double Chests (216 auto-collected slots) moved cleanly to West & East wings (2 stacked double chests
+ *   per side) + 6 Backup Barrels (162 slots) = 378 slots total, with ZERO chests blocking your swing reach!
+ * - Built-in Safe Lava Cauldron Trash Can with closed Oak Trapdoor lid right beside the stairs.
+ * - 16 Turbo Mob Spawners (6 Middle Tier + 10 Upper Tier), all tuned with 36-block activation range, faster spawn
+ *   delay (5-12s), and higher spawn counts, pouring nonstop down the 100% dry 2x2 drop chute!
  */
 public class PixelMobTrapItem extends Item {
-    private static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-11, 12, -2, 32, 0, 23);
+    public static final StructureBuilder.Bounds BOUNDS = new StructureBuilder.Bounds(-11, 12, -2, 32, 0, 23);
 
     public PixelMobTrapItem(Properties properties) {
-        super(properties.stacksTo(1).rarity(Rarity.RARE));
+        super(properties.stacksTo(1).rarity(Rarity.EPIC));
     }
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
                                 Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.translatable("tooltip.backpackmod.creative_only")
+                .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
         tooltip.accept(Component.translatable("tooltip.backpackmod.structure_size", 24, 35, 24)
                 .withStyle(ChatFormatting.AQUA));
         tooltip.accept(Component.translatable("tooltip.backpackmod.mob_trap_features")
@@ -74,14 +73,14 @@ public class PixelMobTrapItem extends Item {
                 "item.backpackmod.pixel_mob_trap",
                 "message.backpackmod.pixel_mob_trap_built",
                 BOUNDS,
-                false,
-                true,
+                true,  // Creative / Admin Mode ONLY!
+                false, // Never consumed (Admin tool)
                 new SoundEvent[] { SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundEvents.ANVIL_USE },
-                this::buildMobTrap
+                PixelMobTrapItem::buildMobTrap
         );
     }
 
-    private void buildMobTrap(StructureBuilder.Placer p) {
+    public static void buildMobTrap(StructureBuilder.Placer p) {
         BlockState air = Blocks.AIR.defaultBlockState();
         BlockState cobble = Blocks.COBBLESTONE.defaultBlockState();
         BlockState stoneBricks = Blocks.STONE_BRICKS.defaultBlockState();
@@ -91,6 +90,9 @@ public class PixelMobTrapItem extends Item {
         BlockState packedIce = Blocks.PACKED_ICE.defaultBlockState();
         BlockState topSlab = Blocks.STONE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP);
         BlockState bottomSlab = Blocks.DEEPSLATE_BRICK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+        BlockState killStairs = Blocks.STONE_BRICK_STAIRS.defaultBlockState()
+                .setValue(StairBlock.FACING, Direction.SOUTH)
+                .setValue(StairBlock.HALF, Half.BOTTOM);
         BlockState water = Blocks.WATER.defaultBlockState();
         BlockState torch = Blocks.TORCH.defaultBlockState();
         BlockState lantern = Blocks.LANTERN.defaultBlockState();
@@ -167,13 +169,13 @@ public class PixelMobTrapItem extends Item {
         }
 
         // Safe Lava Cauldron Trash Can (with closed Oak Trapdoor lid so you never step in!)
-        // Located at (-2, 1, 9) — one step left of the kill window for instant bow/armor disposal
-        p.set(-2, 1, 9, Blocks.LAVA_CAULDRON.defaultBlockState());
-        p.set(-2, 2, 9, Blocks.OAK_TRAPDOOR.defaultBlockState()
+        // Located at (-3, 1, 9) — one step left of the stairs for instant bow/armor disposal
+        p.set(-3, 1, 9, Blocks.LAVA_CAULDRON.defaultBlockState());
+        p.set(-3, 2, 9, Blocks.OAK_TRAPDOOR.defaultBlockState()
                 .setValue(TrapDoorBlock.FACING, Direction.NORTH)
                 .setValue(TrapDoorBlock.HALF, Half.BOTTOM)
                 .setValue(TrapDoorBlock.OPEN, false));
-        p.set(-3, 1, 9, polishedDeepslate);
+        p.set(-3, 1, 8, polishedDeepslate);
 
         // Exterior base perimeter torches
         p.set(-7, 1, 4, torch);
@@ -190,10 +192,17 @@ public class PixelMobTrapItem extends Item {
                     boolean inside = (x == 0 || x == 1) && (z == 11 || z == 12);
                     if (inside) continue;
                     boolean corner = (x == -1 || x == 2) && (z == 10 || z == 13);
-                    // Front chest slots at Y = 1 & Y = 2
-                    if ((y == 1 || y == 2) && z == 10 && (x == 0 || x == 1)) continue;
-                    // Side hopper feed slots at Y = 1 for West & East Mega Double Chests
-                    if (y == 1 && (x == -1 || x == 2) && (z == 11 || z == 12)) continue;
+                    // Side hopper feed slots at Y = 1 & Y = 2 for West & East Stacked Double Chests!
+                    if ((y == 1 || y == 2) && (x == -1 || x == 2) && (z == 11 || z == 12)) continue;
+                    // Sleek solid front counter right below the strike slit (Z = 10, Y = 1..2)
+                    if (y == 1 && z == 10 && (x == 0 || x == 1)) {
+                        p.set(x, y, z, polishedDeepslate);
+                        continue;
+                    }
+                    if (y == 2 && z == 10 && (x == 0 || x == 1)) {
+                        p.set(x, y, z, chiseledStone);
+                        continue;
+                    }
                     // Raised Safe Strike Slit at Y = 3 (Top Slab -> 0.4375-block gap over carpet!)
                     // 100% blocks Creeper line of sight (ZERO explosions!), Baby Zombies, Spiders & Cave Spiders!
                     if (y == 3 && z == 10 && (x == 0 || x == 1)) {
@@ -210,24 +219,18 @@ public class PixelMobTrapItem extends Item {
             }
         }
 
-        // 4 Auto-Fed Double Chests (216 auto-collected slots!) + Hoppers + Cave-Spider-Proof Carpet Floor
-        // Front Bottom Double Chest (#1) at (0..1, 1, 10) — NORTH clockwise is EAST (+X), so X=0 is LEFT, X=1 is RIGHT!
-        p.set(0, 1, 10, Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(ChestBlock.TYPE, ChestType.LEFT));
-        p.set(1, 1, 10, Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        // 3b. GRAND RAISED SWEEP-ATTACK PLATFORM & STAIRS right flush against the Strike Slit!
+        // Standing on Y = 1 platform (feet at Y = 2.0, eyes at Y = 3.62) puts your sword sweep dead-level with the
+        // mobs' legs/torso at Y = 3.06..3.50 with ZERO chests blocking you -> one sweep hits ALL mobs at once!
+        for (int x = -1; x <= 2; x++) {
+            // Wide 4-block Stone Brick Stairs stepping up from Kill Hall floor (Z = 8, Y = 1)
+            p.set(x, 1, 8, killStairs);
+            // Wide 4-block Raised Killing Deck flush against the strike counter (Z = 9, Y = 1)
+            p.set(x, 1, 9, (x == 0 || x == 1) ? stoneBricks : polishedDeepslate);
+        }
 
-        // Front Top Double Chest (#2) at (0..1, 2, 10) — opens cleanly beneath Top Slab!
-        p.set(0, 2, 10, Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(ChestBlock.TYPE, ChestType.LEFT));
-        p.set(1, 2, 10, Blocks.CHEST.defaultBlockState()
-                .setValue(ChestBlock.FACING, Direction.NORTH)
-                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
-
-        // West Wing Double Chest (#3) at (-2, 1, 11..12) — WEST clockwise is NORTH (-Z), so Z=12 is LEFT, Z=11 is RIGHT!
+        // 4 Auto-Fed Double Chests (216 auto-collected slots!) neatly arranged on West & East Wings!
+        // West Wing Bottom Double Chest (#1) at (-2, 1, 11..12)
         p.set(-2, 1, 11, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.WEST)
                 .setValue(ChestBlock.TYPE, ChestType.RIGHT));
@@ -235,7 +238,15 @@ public class PixelMobTrapItem extends Item {
                 .setValue(ChestBlock.FACING, Direction.WEST)
                 .setValue(ChestBlock.TYPE, ChestType.LEFT));
 
-        // East Wing Double Chest (#4) at (3, 1, 11..12) — EAST clockwise is SOUTH (+Z), so Z=11 is LEFT, Z=12 is RIGHT!
+        // West Wing Top Double Chest (#2) at (-2, 2, 11..12) — AIR above at Y = 3 so both chests open cleanly!
+        p.set(-2, 2, 11, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.WEST)
+                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        p.set(-2, 2, 12, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.WEST)
+                .setValue(ChestBlock.TYPE, ChestType.LEFT));
+
+        // East Wing Bottom Double Chest (#3) at (3, 1, 11..12)
         p.set(3, 1, 11, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, Direction.EAST)
                 .setValue(ChestBlock.TYPE, ChestType.LEFT));
@@ -243,35 +254,48 @@ public class PixelMobTrapItem extends Item {
                 .setValue(ChestBlock.FACING, Direction.EAST)
                 .setValue(ChestBlock.TYPE, ChestType.RIGHT));
 
-        // Hoppers at Y = 2 (mob landing floor) + Y = 1 (cascade drain into all 4 Double Chests!)
-        BlockState hopperNorth = Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.NORTH);
+        // East Wing Top Double Chest (#4) at (3, 2, 11..12) — AIR above at Y = 3 so both chests open cleanly!
+        p.set(3, 2, 11, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.EAST)
+                .setValue(ChestBlock.TYPE, ChestType.LEFT));
+        p.set(3, 2, 12, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.EAST)
+                .setValue(ChestBlock.TYPE, ChestType.RIGHT));
+
+        // Double-Tier Hopper Cascade (Y = 2 mob landing floor -> Y = 1 lower wing chests -> overflow to Y = 2 wing chests!)
         BlockState hopperWest = Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST);
         BlockState hopperEast = Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.EAST);
 
-        // Landing Hoppers (Y = 2): point NORTH so if lower wing chests fill, overflow cascades to Front Top Chest!
-        p.set(0, 2, 11, hopperNorth);
-        p.set(1, 2, 11, hopperNorth);
-        p.set(0, 2, 12, hopperNorth);
-        p.set(1, 2, 12, hopperNorth);
+        // Landing Hoppers (Y = 2): West half feeds West Wing, East half feeds East Wing!
+        p.set(0, 2, 11, hopperWest);
+        p.set(0, 2, 12, hopperWest);
+        p.set(-1, 2, 11, hopperWest);
+        p.set(-1, 2, 12, hopperWest);
 
-        // Lower Distribution Hoppers (Y = 1): pull from landing hoppers into Bottom Front, West, and East Double Chests!
-        p.set(0, 1, 11, hopperNorth);
-        p.set(1, 1, 11, hopperNorth);
+        p.set(1, 2, 11, hopperEast);
+        p.set(1, 2, 12, hopperEast);
+        p.set(2, 2, 11, hopperEast);
+        p.set(2, 2, 12, hopperEast);
+
+        // Lower Distribution Hoppers (Y = 1): pull vertically from landing/wing hoppers into Bottom Double Chests first!
+        p.set(0, 1, 11, hopperWest);
         p.set(0, 1, 12, hopperWest);
+        p.set(-1, 1, 11, hopperWest);
         p.set(-1, 1, 12, hopperWest);
-        p.set(-1, 1, 11, polishedDeepslate);
-        p.set(1, 1, 12, hopperEast);
-        p.set(2, 1, 12, hopperEast);
-        p.set(2, 1, 11, polishedDeepslate);
 
-        // Gray Carpet on top of the 4 Landing Hoppers (Y = 3):
+        p.set(1, 1, 11, hopperEast);
+        p.set(1, 1, 12, hopperEast);
+        p.set(2, 1, 11, hopperEast);
+        p.set(2, 1, 12, hopperEast);
+
+        // Moss Carpet on top of the 4 Landing Hoppers (Y = 3):
         // Reduces strike slit to 0.4375 blocks (blocks Cave Spiders too!) & prevents XP orbs snagging in hopper bowls!
         p.set(0, 3, 11, carpet);
         p.set(1, 3, 11, carpet);
         p.set(0, 3, 12, carpet);
         p.set(1, 3, 12, carpet);
 
-        // 4. MIDDLE TIER — Active 4-Spawner Chamber (X = -6..7, Z = 5..18, Y = 16..22)
+        // 4. MIDDLE TIER — Active 6-Spawner Chamber (X = -6..7, Z = 5..18, Y = 16..22)
         // Packed-Ice floor at Y = 16, water flows inward at Y = 17, 4 Open Fence Gates at (0..1, 17, 11..12) stop 100% of water!
         for (int x = -6; x <= 7; x++) {
             for (int z = 5; z <= 18; z++) {
@@ -311,7 +335,7 @@ public class PixelMobTrapItem extends Item {
             }
         }
 
-        // 4 Real Mob Spawners in Middle Chamber (Y = 19, RequiredPlayerRange = 32, slab cap at Y = 20!)
+        // 6 Turbo Mob Spawners in Middle Chamber (Y = 19, slab cap at Y = 20!)
         placeSpawner(p, -3, 19, 8, EntityTypes.ZOMBIE);
         p.set(-3, 20, 8, bottomSlab);
 
@@ -324,7 +348,13 @@ public class PixelMobTrapItem extends Item {
         placeSpawner(p, 4, 19, 15, EntityTypes.SKELETON);
         p.set(4, 20, 15, bottomSlab);
 
-        // 5. UPPER TIER — Lightproof Darkroom + 4 Upper Spawners (X = -9..10, Z = 2..21, Y = 23..32)
+        placeSpawner(p, -3, 19, 11, EntityTypes.ZOMBIE);
+        p.set(-3, 20, 11, bottomSlab);
+
+        placeSpawner(p, 4, 19, 12, EntityTypes.CREEPER);
+        p.set(4, 20, 12, bottomSlab);
+
+        // 5. UPPER TIER — Lightproof Darkroom + 10 Turbo Upper Spawners (X = -9..10, Z = 2..21, Y = 23..32)
         // Exact 8-block Packed-Ice Water Canals (X = -8..-1, X = 2..9, Z = 3..10, Z = 13..20)
         // Water at Y = 24 flows EXACTLY 8 blocks and stops right at the 2x2 chute!
         // Open Trapdoors sit at Y = 25 (1 full block ABOVE the water!) so NOTHING blocks the water!
@@ -335,7 +365,7 @@ public class PixelMobTrapItem extends Item {
                 boolean inCross = (x == 0 || x == 1 || z == 11 || z == 12);
                 boolean outerWall = (x == -9 || x == 10 || z == 2 || z == 21);
                 if (inCross && !outerWall) {
-                    p.set(x, 23, z, packedIce); // fast Packed-Ice canal floor!
+                    p.set(x, 23, z, packedIce);
                 } else {
                     p.set(x, 23, z, deepslateBricks);
                 }
@@ -403,33 +433,44 @@ public class PixelMobTrapItem extends Item {
             p.set(1, 25, z, tdWest);
         }
 
-        // Place Exact 8-Block Water Sources at the outer ends of all 4 canals (Y = 24) AFTER walls/trapdoors/gates!
-        // West canal (-8..-1): sources at (-8, 24, 11..12) -> flows 8 blocks cleanly to (-1, 24, 11..12)!
+        // Exact 8-Block Water Sources at the outer ends of all 4 canals (Y = 24)
         p.set(-8, 24, 11, water);
         p.set(-8, 24, 12, water);
-        // East canal (9..2): sources at (9, 24, 11..12) -> flows 8 blocks cleanly to (2, 24, 11..12)!
         p.set(9, 24, 11, water);
         p.set(9, 24, 12, water);
-        // North canal (3..10): sources at (0..1, 24, 3) -> flows 8 blocks cleanly to (0..1, 24, 10)!
         p.set(0, 24, 3, water);
         p.set(1, 24, 3, water);
-        // South canal (20..13): sources at (0..1, 24, 20) -> flows 8 blocks cleanly to (0..1, 24, 13)!
         p.set(0, 24, 20, water);
         p.set(1, 24, 20, water);
 
-        // 4 Real Mob Spawners in Upper Tier (Y = 27, RequiredPlayerRange = 32, slab cap at Y = 28!)
-        // Distance from Kill Hall player (0, 1, 9) is ~27 blocks -> ALL 8 spawners stay 100% active nonstop!
-        placeSpawner(p, -4, 27, 7, EntityTypes.ZOMBIE);
-        p.set(-4, 28, 7, bottomSlab);
+        // 10 Turbo Mob Spawners in Upper Tier (Y = 27, slab cap at Y = 28, RequiredPlayerRange = 36!)
+        // NW Pad
+        placeSpawner(p, -6, 27, 5, EntityTypes.ZOMBIE);
+        p.set(-6, 28, 5, bottomSlab);
+        placeSpawner(p, -3, 27, 8, EntityTypes.SKELETON);
+        p.set(-3, 28, 8, bottomSlab);
+        placeSpawner(p, -6, 27, 9, EntityTypes.CREEPER);
+        p.set(-6, 28, 9, bottomSlab);
 
-        placeSpawner(p, 5, 27, 7, EntityTypes.CREEPER);
-        p.set(5, 28, 7, bottomSlab);
+        // NE Pad
+        placeSpawner(p, 7, 27, 5, EntityTypes.CREEPER);
+        p.set(7, 28, 5, bottomSlab);
+        placeSpawner(p, 4, 27, 8, EntityTypes.ZOMBIE);
+        p.set(4, 28, 8, bottomSlab);
+        placeSpawner(p, 7, 27, 9, EntityTypes.SKELETON);
+        p.set(7, 28, 9, bottomSlab);
 
-        placeSpawner(p, -4, 27, 16, EntityTypes.SKELETON);
-        p.set(-4, 28, 16, bottomSlab);
+        // SW Pad
+        placeSpawner(p, -6, 27, 18, EntityTypes.SKELETON);
+        p.set(-6, 28, 18, bottomSlab);
+        placeSpawner(p, -3, 27, 15, EntityTypes.CREEPER);
+        p.set(-3, 28, 15, bottomSlab);
 
-        placeSpawner(p, 5, 27, 16, EntityTypes.CREEPER);
-        p.set(5, 28, 16, bottomSlab);
+        // SE Pad
+        placeSpawner(p, 7, 27, 18, EntityTypes.ZOMBIE);
+        p.set(7, 28, 18, bottomSlab);
+        placeSpawner(p, 4, 27, 15, EntityTypes.CREEPER);
+        p.set(4, 28, 15, bottomSlab);
 
         // Lightproof Roof at Y = 31 + Anti-spawn Slabs & Torches on top (Y = 32)
         for (int x = -9; x <= 10; x++) {
@@ -439,6 +480,10 @@ public class PixelMobTrapItem extends Item {
                 p.set(x, 32, z, torchSpot ? torch : bottomSlab);
             }
         }
+
+        // 6. Register entire Mob Trap bounding box as 100% Unbreakable & Explosion-Proof (Creative Only can edit!)
+        // allowMobSpawns = true so its 16 spawners stay 100% active even when embedded inside Pixel Spawn Safe-Zone!
+        p.registerProtectedBounds(BOUNDS, "Pixel Mob Trap", false, true);
     }
 
     private static void placeSpawner(StructureBuilder.Placer p, int dx, int dy, int dz, EntityType<?> entityType) {
@@ -446,7 +491,12 @@ public class PixelMobTrapItem extends Item {
         BlockPos wp = p.worldPos(dx, dy, dz);
         if (p.level().getBlockEntity(wp) instanceof SpawnerBlockEntity spawner) {
             spawner.setEntityId(entityType, p.level().getRandom());
-            ((BaseSpawnerAccessor) spawner.getSpawner()).backpackmod$setRequiredPlayerRange(32);
+            BaseSpawnerAccessor acc = (BaseSpawnerAccessor) spawner.getSpawner();
+            acc.backpackmod$setRequiredPlayerRange(36);
+            acc.backpackmod$setMinSpawnDelay(100);
+            acc.backpackmod$setMaxSpawnDelay(240);
+            acc.backpackmod$setSpawnCount(5);
+            acc.backpackmod$setMaxNearbyEntities(14);
             spawner.setChanged();
             p.level().sendBlockUpdated(wp, spawner.getBlockState(), spawner.getBlockState(), 3);
         }

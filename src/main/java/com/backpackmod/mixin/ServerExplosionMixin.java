@@ -4,6 +4,7 @@ import com.backpackmod.ClaimManager;
 import com.backpackmod.GravestoneManager;
 import com.backpackmod.ModConfig;
 import com.backpackmod.PadlockManager;
+import com.backpackmod.ProtectedStructureManager;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -20,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Anti-Grief & Smart Mob Grief Control:
  * - Prevents Creepers from destroying blocks anywhere when smartMobGriefControl is enabled (damage remains intact!).
- * - Protects all Claimed Pixel Land chunks, Pixel Gravestones, and Pixel Padlock containers from explosions & fire.
+ * - Protects all Claimed Pixel Land chunks, Pixel Gravestones, Pixel Padlock containers, and Admin Protected Structures
+ *   (like Pixel Mob Traps) from ALL explosions & fire.
  */
 @Mixin(ServerExplosion.class)
 public class ServerExplosionMixin {
@@ -36,7 +38,8 @@ public class ServerExplosionMixin {
         }
         positions.removeIf(pos -> ClaimManager.isClaimed(this.level, pos)
                 || GravestoneManager.isGraveAt(this.level, pos)
-                || PadlockManager.isLocked(this.level, pos));
+                || PadlockManager.isLocked(this.level, pos)
+                || ProtectedStructureManager.isProtected(this.level, pos));
     }
 
     @Inject(method = "createFire", at = @At("HEAD"))
@@ -48,6 +51,7 @@ public class ServerExplosionMixin {
         }
         positions.removeIf(pos -> ClaimManager.isClaimed(this.level, pos)
                 || GravestoneManager.isGraveAt(this.level, pos)
-                || PadlockManager.isLocked(this.level, pos));
+                || PadlockManager.isLocked(this.level, pos)
+                || ProtectedStructureManager.isProtected(this.level, pos));
     }
 }

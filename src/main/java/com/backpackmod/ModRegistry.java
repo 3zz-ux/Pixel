@@ -73,6 +73,7 @@ public final class ModRegistry {
     public static Item PIXEL_AUTO_FARM;
     public static Item PIXEL_TOWER;
     public static Item PIXEL_STORE_SPAWNER;
+    public static Item PIXEL_SPAWN_CORE;
     public static Item PIXEL_LAND_CLAIM;
 
     private static Item item(String name, Function<Item.Properties, Item> factory, Item.Properties props) {
@@ -200,6 +201,7 @@ public final class ModRegistry {
         PIXEL_AUTO_FARM = item("pixel_auto_farm", PixelAutoFarmItem::new, new Item.Properties());
         PIXEL_TOWER = item("pixel_tower", PixelTowerItem::new, new Item.Properties());
         PIXEL_STORE_SPAWNER = item("pixel_store_spawner", StoreSpawnerItem::new, new Item.Properties());
+        PIXEL_SPAWN_CORE = item("pixel_spawn_core", PixelSpawnItem::new, new Item.Properties());
         PIXEL_LAND_CLAIM = item("pixel_land_claim", PixelLandClaimItem::new, new Item.Properties());
 
         BACKPACK_MENU = Registry.register(BuiltInRegistries.MENU, BackpackMod.id("backpack"),

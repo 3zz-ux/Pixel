@@ -60,10 +60,14 @@ public final class PixelHudSyncManager {
 
     private static void syncOne(ServerPlayer sp, List<PixelHudPayloads.PlayerHudInfo> playerInfos) {
         String uuid = sp.getStringUUID();
+        String safeLabel = ProtectedStructureManager.getSafeZoneLabel(sp.level(), sp.blockPosition());
         ClaimManager.ClaimProfile claim = ClaimManager.getOwnerAt(sp.level(), sp.blockPosition());
         String terrName = "";
         int terrKind = PixelHudPayloads.TERR_WILD;
-        if (claim != null) {
+        if (safeLabel != null) {
+            terrName = safeLabel;
+            terrKind = PixelHudPayloads.TERR_SPAWN;
+        } else if (claim != null) {
             if (uuid.equals(claim.ownerUuid)) {
                 terrName = claim.ownerName != null ? claim.ownerName : sp.getName().getString();
                 terrKind = PixelHudPayloads.TERR_OWN;

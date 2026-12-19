@@ -277,9 +277,7 @@ public final class PixelWorkbenchRecipes {
                 IngredientReq.of(Items.PISTON, 64), IngredientReq.of(Items.OBSERVER, 64),
                 IngredientReq.of(Items.REDSTONE, 64), IngredientReq.of(ModRegistry.GOLD_COIN, 12)));
 
-        list.add(standard("pixel_mob_trap", CAT_BUILDINGS, ModRegistry.PIXEL_MOB_TRAP, 1, "tooltip.backpackmod.mob_trap_features",
-                IngredientReq.of(Items.STONE_BRICKS, 128), IngredientReq.of(Items.DIAMOND, 32),
-                IngredientReq.of(Items.IRON_BLOCK, 32), IngredientReq.of(ModRegistry.GOLD_COIN, 20)));
+        // Note: Pixel Mob Trap is intentionally Creative/Admin-only (for Server Spawn), so it has no survival recipe.
 
         Map<String, WorkbenchRecipe> map = new LinkedHashMap<>();
         for (WorkbenchRecipe r : list) {

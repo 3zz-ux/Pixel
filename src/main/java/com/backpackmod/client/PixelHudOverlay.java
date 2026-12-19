@@ -205,7 +205,10 @@ public final class PixelHudOverlay {
         if (showTerr) {
             int tk = PixelHudState.territoryKind();
             String tn = PixelHudState.territoryName();
-            if (tk == PixelHudPayloads.TERR_OWN) {
+            if (tk == PixelHudPayloads.TERR_SPAWN) {
+                terrLabel = Component.translatable("gui.backpackmod.hud_terr_spawn").getString();
+                terrCol = COL_GOLD;
+            } else if (tk == PixelHudPayloads.TERR_OWN) {
                 terrLabel = Component.translatable("gui.backpackmod.hud_terr_own").getString();
                 terrCol = 0xFF69F0AE;
             } else if (tk == PixelHudPayloads.TERR_TRUSTED) {
@@ -218,9 +221,14 @@ public final class PixelHudOverlay {
                 terrLabel = Component.translatable("gui.backpackmod.hud_terr_wild").getString();
                 terrCol = 0xFF94A3B8;
             }
-            boolean pvpOn = PixelHudState.selfPvpEnabled();
-            pvpLabel = Component.translatable(pvpOn ? "gui.backpackmod.hud_pvp_on" : "gui.backpackmod.hud_pvp_off").getString();
-            pvpCol = pvpOn ? 0xFFFF7B7B : 0xFF69F0AE;
+            if (tk == PixelHudPayloads.TERR_SPAWN && PixelHudState.activeDuelOpponentUuid().isEmpty()) {
+                pvpLabel = Component.translatable("gui.backpackmod.hud_safe_zone").getString();
+                pvpCol = 0xFF4ADE80;
+            } else {
+                boolean pvpOn = PixelHudState.selfPvpEnabled();
+                pvpLabel = Component.translatable(pvpOn ? "gui.backpackmod.hud_pvp_on" : "gui.backpackmod.hud_pvp_off").getString();
+                pvpCol = pvpOn ? 0xFFFF7B7B : 0xFF69F0AE;
+            }
             row4W = font.width(terrLabel) + 14 + font.width(pvpLabel);
         }
 

@@ -61,7 +61,11 @@ public final class PixelToastManager {
         String title;
         String body;
         ItemStack icon = new ItemStack(ModRegistry.PIXEL_LAND_CLAIM);
-        if (kind == PixelHudPayloads.TERR_OWN) {
+        if (kind == PixelHudPayloads.TERR_SPAWN) {
+            title = Component.translatable("gui.backpackmod.toast_terr_spawn_title").getString();
+            body = Component.translatable("gui.backpackmod.toast_terr_spawn_body").getString();
+            icon = new ItemStack(ModRegistry.PIXEL_SPAWN_CORE);
+        } else if (kind == PixelHudPayloads.TERR_OWN) {
             title = Component.translatable("gui.backpackmod.toast_terr_own_title").getString();
             body = Component.translatable("gui.backpackmod.toast_terr_own_body").getString();
         } else if (kind == PixelHudPayloads.TERR_TRUSTED) {
@@ -76,8 +80,8 @@ public final class PixelToastManager {
             icon = new ItemStack(Items.GRASS_BLOCK);
         }
         // Replace any existing territory toast so walking along a border stays clean & spam-free
-        ACTIVE.removeIf(t -> t.kind == PixelHudPayloads.TOAST_CLAIM);
-        push(PixelHudPayloads.TOAST_CLAIM, title, body, icon, false);
+        ACTIVE.removeIf(t -> t.kind == PixelHudPayloads.TOAST_CLAIM || t.kind == -100);
+        push(kind == PixelHudPayloads.TERR_SPAWN ? -100 : PixelHudPayloads.TOAST_CLAIM, title, body, icon, false);
     }
 
     private static void push(int kind, String title, String body, ItemStack icon, boolean playSound) {
@@ -157,7 +161,7 @@ public final class PixelToastManager {
             case PixelHudPayloads.TOAST_CLAN -> 0xFF38BDF8;
             case PixelHudPayloads.TOAST_TPA -> 0xFF2DD4BF;
             case PixelHudPayloads.TOAST_DUEL -> 0xFFFF6B6B;
-            case PixelHudPayloads.TOAST_MARKET -> 0xFFFFD54F;
+            case PixelHudPayloads.TOAST_MARKET, -100 -> 0xFFFFD54F;
             case PixelHudPayloads.TOAST_CLAIM -> 0xFF69F0AE;
             default -> 0xFFD4A54A;
         };

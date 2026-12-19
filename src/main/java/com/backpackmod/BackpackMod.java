@@ -99,6 +99,7 @@ public class BackpackMod implements ModInitializer {
             GravestoneManager.loadForServer(server);
             PadlockManager.loadForServer(server);
             ChunkAnchorManager.loadForServer(server);
+            ProtectedStructureManager.loadForServer(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             WaystoneManager.save();
@@ -107,6 +108,7 @@ public class BackpackMod implements ModInitializer {
             ClanManager.save();
             GravestoneManager.save();
             PadlockManager.save();
+            ProtectedStructureManager.save();
             PixelSocialManager.shutdown(server);
             ChunkAnchorManager.shutdown(server);
             SitHandler.cleanupAll(server);
@@ -130,15 +132,17 @@ public class BackpackMod implements ModInitializer {
             WaystoneManager.clearPlayerState(uuid);
             PixelShopManager.clearPlayerState(uuid);
             ClaimManager.clearPlayerState(uuid);
+            ProtectedStructureManager.clearPlayerState(uuid);
             PixelFlattenerItem.clearPlayerState(uuid);
             TradeManager.cancelForPlayer(sp);
             SitHandler.cleanupPlayer(sp);
             PixelSocialManager.onPlayerDisconnect(sp);
         });
 
-        // Pixel Land Claim, Gravestone, & Padlock protection callbacks
+        // Pixel Land Claim, Gravestone, Padlock, & Protected Admin Structure callbacks
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, be) -> {
             if (level.isClientSide()) return true;
+            if (!ProtectedStructureManager.canModify(player, level, pos)) return false;
             if (!GravestoneManager.canBreak(player, level, pos)) return false;
             if (!PadlockManager.canBreak(player, level, pos)) return false;
             return ClaimManager.canModify(player, level, pos);
@@ -170,6 +174,10 @@ public class BackpackMod implements ModInitializer {
             }
             if (!held.isEmpty() && isBlockModifyingItem(held)) {
                 var placePos = hitPos.relative(hitResult.getDirection());
+                if (!ProtectedStructureManager.canModify(player, level, placePos)
+                        || !ProtectedStructureManager.canModify(player, level, hitPos)) {
+                    return InteractionResult.FAIL;
+                }
                 if (!ClaimManager.canModify(player, level, placePos)) {
                     return InteractionResult.FAIL;
                 }
@@ -236,9 +244,13 @@ public class BackpackMod implements ModInitializer {
             return InteractionResult.PASS;
         });
 
-        // PvP Toggle, Smart AFK Shield, Clan Friendly Fire, and Strict 1v1 Duel Isolation
+        // Safe-Zone Invulnerability (except active 1v1 Duels!), PvP Toggle, Smart AFK Shield, Clan Friendly Fire, and Strict 1v1 Duel Isolation
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (entity instanceof ServerPlayer sp) {
+                if (ProtectedStructureManager.isInSafeZone(sp.level(), sp.blockPosition())
+                        && !PixelSocialManager.isInActiveDuel(sp.getUUID())) {
+                    return false;
+                }
                 return PixelSocialManager.allowDamage(sp, source);
             }
             return true;
@@ -273,6 +285,7 @@ public class BackpackMod implements ModInitializer {
             TradeManager.tick(server);
             SitHandler.tick(server);
             ClaimManager.tick(server);
+            ProtectedStructureManager.tick(server);
             GravestoneManager.tick(server);
             ChunkAnchorManager.tick(server);
             PixelSocialManager.tick(server);
@@ -289,7 +302,8 @@ public class BackpackMod implements ModInitializer {
             if (entity instanceof Monster monster
                     && !monster.isPersistenceRequired()
                     && !monster.hasCustomName()
-                    && ClaimManager.isNoMobSpawnAt(level, monster.blockPosition())) {
+                    && (ClaimManager.isNoMobSpawnAt(level, monster.blockPosition())
+                            || ProtectedStructureManager.isNoMobSpawnAt(level, monster.blockPosition()))) {
                 monster.discard();
                 return;
             }
@@ -328,6 +342,7 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_AUTO_FARM);
             out.accept(ModRegistry.PIXEL_TOWER);
             out.accept(ModRegistry.PIXEL_STORE_SPAWNER);
+            out.accept(ModRegistry.PIXEL_SPAWN_CORE);
         });
     }
 

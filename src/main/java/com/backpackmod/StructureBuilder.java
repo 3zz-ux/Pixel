@@ -40,6 +40,7 @@ public final class StructureBuilder {
             ResourceKey<Level> dimension,
             Map<BlockPos, BlockState> previousStates,
             List<UUID> spawnedEntities,
+            List<String> protectedBoxIds,
             ItemStack refundItem
     ) {}
 
@@ -105,7 +106,7 @@ public final class StructureBuilder {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
 
         if (creativeOnly && player != null && !player.isCreative()) {
-            player.sendSystemMessage(Component.translatable("message.backpackmod.store_creative_only"));
+            player.sendSystemMessage(Component.translatable("message.backpackmod.creative_only"));
             return InteractionResult.FAIL;
         }
 
@@ -113,7 +114,16 @@ public final class StructureBuilder {
         Direction facing = player != null ? player.getDirection() : Direction.SOUTH;
         Rotation rotation = rotationForPlayerFacing(facing);
 
-        // 0. Check Pixel Land Claim protection across entire structure footprint
+        // 0a. Check Admin Protected Structure overlap (non-Creative players can never overwrite Mob Traps/Spawn!)
+        BlockPos protectedConflict = ProtectedStructureManager.findConflict(player, level, origin, bounds, rotation);
+        if (protectedConflict != null) {
+            if (player != null) {
+                player.sendSystemMessage(Component.translatable("message.backpackmod.protected_structure_blocked"));
+            }
+            return InteractionResult.FAIL;
+        }
+
+        // 0b. Check Pixel Land Claim protection across entire structure footprint
         BlockPos claimConflict = ClaimManager.findClaimConflict(player, level, origin, bounds, rotation);
         if (claimConflict != null) {
             if (player != null) {
@@ -127,8 +137,9 @@ public final class StructureBuilder {
             return InteractionResult.FAIL;
         }
 
-        // 1. Check build height bounds and valuable/protected blocks before building
-        if (ModConfig.get().structureProtectValuableBlocks) {
+        // 1. Check valuable/protected blocks before building (skipped for Creative-only Admin structures like Spawn
+        //    so underground dungeon/mineshaft chests don't block leveling a Spawn city!)
+        if (ModConfig.get().structureProtectValuableBlocks && !creativeOnly) {
             BlockPos blocked = findProtectedBlock(level, origin, bounds, rotation);
             if (blocked != null) {
                 if (player != null) {
@@ -168,7 +179,8 @@ public final class StructureBuilder {
         // 3. Build with rotation & undo capture
         Map<BlockPos, BlockState> snapshot = new LinkedHashMap<>();
         List<UUID> spawnedEntities = new ArrayList<>();
-        Placer placer = new Placer(level, origin, rotation, snapshot, spawnedEntities);
+        List<String> protectedBoxIds = new ArrayList<>();
+        Placer placer = new Placer(level, origin, rotation, snapshot, spawnedEntities, protectedBoxIds);
         buildFn.accept(placer);
 
         for (SoundEvent sound : sounds) {
@@ -182,7 +194,7 @@ public final class StructureBuilder {
                 ctx.getItemInHand().shrink(1);
             }
             LAST_UNDO.put(player.getUUID(), new UndoEntry(
-                    structureNameKey, level.dimension(), snapshot, spawnedEntities, refund));
+                    structureNameKey, level.dimension(), snapshot, spawnedEntities, protectedBoxIds, refund));
             player.sendSystemMessage(Component.translatable(builtMessageKey));
             player.sendSystemMessage(Component.translatable("message.backpackmod.structure_undo_hint"));
         }
@@ -190,10 +202,10 @@ public final class StructureBuilder {
         return InteractionResult.SUCCESS;
     }
 
-    /** Records an external bulk block operation (such as Pixel Area Flattener) so /pixel undo can revert it cleanly. */
+    /** Records an external bulk block operation (such as Pixel Area Flattener) so Undo can revert it cleanly. */
     public static void recordExternalUndo(ServerPlayer player, String nameKey, ResourceKey<Level> dimension, Map<BlockPos, BlockState> previousStates) {
         if (player == null || previousStates == null || previousStates.isEmpty()) return;
-        LAST_UNDO.put(player.getUUID(), new UndoEntry(nameKey, dimension, previousStates, List.of(), ItemStack.EMPTY));
+        LAST_UNDO.put(player.getUUID(), new UndoEntry(nameKey, dimension, previousStates, List.of(), List.of(), ItemStack.EMPTY));
     }
 
     /** Reverts the last structure placed by {@code player} in their current dimension. */
@@ -207,6 +219,10 @@ public final class StructureBuilder {
         if (!level.dimension().equals(entry.dimension())) {
             player.sendSystemMessage(Component.translatable("message.backpackmod.undo_wrong_dimension"));
             return false;
+        }
+
+        for (String boxId : entry.protectedBoxIds()) {
+            ProtectedStructureManager.unregisterBox(boxId);
         }
 
         for (UUID entityId : entry.spawnedEntities()) {
@@ -263,20 +279,46 @@ public final class StructureBuilder {
         private final Level level;
         private final BlockPos origin;
         private final Rotation rotation;
+        private final int offX;
+        private final int offY;
+        private final int offZ;
         private final Map<BlockPos, BlockState> snapshot;
         private final List<UUID> spawnedEntities;
+        private final List<String> protectedBoxIds;
 
         private Placer(Level level, BlockPos origin, Rotation rotation,
-                       Map<BlockPos, BlockState> snapshot, List<UUID> spawnedEntities) {
+                       Map<BlockPos, BlockState> snapshot, List<UUID> spawnedEntities,
+                       List<String> protectedBoxIds) {
+            this(level, origin, rotation, 0, 0, 0, snapshot, spawnedEntities, protectedBoxIds);
+        }
+
+        private Placer(Level level, BlockPos origin, Rotation rotation,
+                       int offX, int offY, int offZ,
+                       Map<BlockPos, BlockState> snapshot, List<UUID> spawnedEntities,
+                       List<String> protectedBoxIds) {
             this.level = level;
             this.origin = origin;
             this.rotation = rotation;
+            this.offX = offX;
+            this.offY = offY;
+            this.offZ = offZ;
             this.snapshot = snapshot;
             this.spawnedEntities = spawnedEntities;
+            this.protectedBoxIds = protectedBoxIds;
+        }
+
+        public Placer offset(int dx, int dy, int dz) {
+            return new Placer(level, origin, rotation,
+                    offX + dx, offY + dy, offZ + dz,
+                    snapshot, spawnedEntities, protectedBoxIds);
         }
 
         public Level level() {
             return level;
+        }
+
+        public BlockPos origin() {
+            return origin;
         }
 
         public Rotation rotation() {
@@ -284,7 +326,7 @@ public final class StructureBuilder {
         }
 
         public BlockPos worldPos(int dx, int dy, int dz) {
-            return transform(origin, dx, dy, dz, rotation).immutable();
+            return transform(origin, offX + dx, offY + dy, offZ + dz, rotation).immutable();
         }
 
         public float rotateYaw(float baseYaw) {
@@ -295,8 +337,31 @@ public final class StructureBuilder {
             if (entityUuid != null) spawnedEntities.add(entityUuid);
         }
 
+        public void registerProtectedBounds(Bounds bounds, String label) {
+            registerProtectedBounds(bounds, label, false, true);
+        }
+
+        public void registerProtectedBounds(Bounds bounds, String label, boolean safeZone, boolean allowMobSpawns) {
+            Bounds shifted = new Bounds(
+                    bounds.minX() + offX, bounds.maxX() + offX,
+                    bounds.minY() + offY, bounds.maxY() + offY,
+                    bounds.minZ() + offZ, bounds.maxZ() + offZ
+            );
+            String id = ProtectedStructureManager.registerFromBounds(
+                    level, origin, shifted, rotation, label, safeZone, allowMobSpawns);
+            if (id != null) protectedBoxIds.add(id);
+        }
+
+        public void clearIfNotAir(int dx, int dy, int dz) {
+            BlockPos worldPos = transform(origin, offX + dx, offY + dy, offZ + dz, rotation).immutable();
+            BlockState current = level.getBlockState(worldPos);
+            if (current.isAir()) return;
+            snapshot.putIfAbsent(worldPos, current);
+            level.setBlock(worldPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        }
+
         public void set(int dx, int dy, int dz, BlockState state) {
-            BlockPos worldPos = transform(origin, dx, dy, dz, rotation).immutable();
+            BlockPos worldPos = transform(origin, offX + dx, offY + dy, offZ + dz, rotation).immutable();
             snapshot.putIfAbsent(worldPos, level.getBlockState(worldPos));
             BlockState rotated = rotation == Rotation.NONE ? state : state.rotate(rotation);
             level.setBlockAndUpdate(worldPos, rotated);

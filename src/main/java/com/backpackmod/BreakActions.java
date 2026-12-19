@@ -49,6 +49,7 @@ public final class BreakActions {
     /** PlayerBlockBreakEvents.BEFORE: return false to cancel the vanilla break (we handled it). */
     public static boolean before(Level level, Player player, BlockPos pos, BlockState state, BlockEntity be) {
         if (!(level instanceof ServerLevel sl) || !(player instanceof ServerPlayer sp)) return true;
+        if (!ProtectedStructureManager.canModify(sp, sl, pos)) return false;
         if (!ClaimManager.canModify(sp, sl, pos)) return false;
         ItemStack tool = sp.getMainHandItem();
         ModConfig cfg = ModConfig.get();
@@ -192,6 +193,7 @@ public final class BreakActions {
                 if (!ns.is(BlockTags.LEAVES)) continue;
                 if (ns.hasProperty(LeavesBlock.PERSISTENT) && ns.getValue(LeavesBlock.PERSISTENT)) continue;
                 if (!level.mayInteract(player, next)) continue;
+                if (!ProtectedStructureManager.canModify(player, level, next)) continue;
                 if (!ClaimManager.canModify(player, level, next)) continue;
 
                 leavesToBreak.add(next);
@@ -281,7 +283,7 @@ public final class BreakActions {
 
     private static boolean canBreak(Level l, Player p, BlockPos pos, BlockState s, ItemStack tool) {
         if (s.isAir() || s.getDestroySpeed(l, pos) < 0 || !l.mayInteract(p, pos)) return false;
-        if (!l.isClientSide() && !ClaimManager.canModify(p, l, pos)) return false;
+        if (!l.isClientSide() && (!ProtectedStructureManager.canModify(p, l, pos) || !ClaimManager.canModify(p, l, pos))) return false;
         return !s.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(s);
     }
 

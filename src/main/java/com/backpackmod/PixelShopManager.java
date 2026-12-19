@@ -82,50 +82,14 @@ public final class PixelShopManager {
     }
 
     public static synchronized void ensureDefaults() {
-        if (!initializedDefaults && SERVER_OFFERS.isEmpty()) {
-            resetServerOffersToDefaults();
-            return;
-        }
-        // Auto-add Pixel Title Ticket to existing shops if not present yet
-        if (ModRegistry.PIXEL_TITLE_TICKET != null) {
-            boolean hasTicket = SERVER_OFFERS.stream().anyMatch(o -> o.stack().is(ModRegistry.PIXEL_TITLE_TICKET));
-            if (!hasTicket) {
-                SERVER_OFFERS.add(0, new ShopPayloads.ServerOffer(newId(), new ItemStack(ModRegistry.PIXEL_TITLE_TICKET, 1), 5));
-                save();
-            }
-        }
+        // Server shop intentionally starts completely empty — only Admins in Creative mode add items!
+        initializedDefaults = true;
     }
 
     public static synchronized void resetServerOffersToDefaults() {
         SERVER_OFFERS.clear();
-        if (ModRegistry.PIXEL_TITLE_TICKET != null) addDefaultOffer(ModRegistry.PIXEL_TITLE_TICKET, 1, 5);
-        addDefaultOffer(Items.IRON_INGOT, 16, 4);
-        addDefaultOffer(Items.GOLD_INGOT, 8, 5);
-        addDefaultOffer(Items.DIAMOND, 4, 12);
-        addDefaultOffer(Items.NETHERITE_SCRAP, 2, 16);
-        addDefaultOffer(Items.ENDER_PEARL, 8, 4);
-        addDefaultOffer(Items.BLAZE_ROD, 4, 5);
-        addDefaultOffer(Items.EXPERIENCE_BOTTLE, 16, 4);
-        addDefaultOffer(Items.GOLDEN_APPLE, 4, 6);
-        addDefaultOffer(Items.TOTEM_OF_UNDYING, 1, 24);
-        addDefaultOffer(Items.ELYTRA, 1, 48);
-        addDefaultOffer(Items.SHULKER_SHELL, 2, 12);
-        if (ModRegistry.PIXEL_WAYSTONE_ITEM != null) addDefaultOffer(ModRegistry.PIXEL_WAYSTONE_ITEM, 1, 8);
-        if (ModRegistry.PIXEL_RETURN_STONE != null) addDefaultOffer(ModRegistry.PIXEL_RETURN_STONE, 1, 10);
-        if (ModRegistry.PIXEL_HOUSE != null) addDefaultOffer(ModRegistry.PIXEL_HOUSE, 1, 20);
-        if (ModRegistry.PIXEL_STORAGE != null) addDefaultOffer(ModRegistry.PIXEL_STORAGE, 1, 16);
-        if (ModRegistry.PIXEL_PORTAL != null) addDefaultOffer(ModRegistry.PIXEL_PORTAL, 1, 18);
-        if (ModRegistry.PIXEL_TOWER != null) addDefaultOffer(ModRegistry.PIXEL_TOWER, 1, 22);
-        if (ModRegistry.PIXEL_FARM != null) addDefaultOffer(ModRegistry.PIXEL_FARM, 1, 18);
-        if (ModRegistry.PIXEL_TRADE != null) addDefaultOffer(ModRegistry.PIXEL_TRADE, 1, 4);
-        if (ModRegistry.PIXEL_FLATTENER != null) addDefaultOffer(ModRegistry.PIXEL_FLATTENER, 1, 14);
         initializedDefaults = true;
         save();
-    }
-
-    private static void addDefaultOffer(Item item, int count, int coins) {
-        if (item == null) return;
-        SERVER_OFFERS.add(new ShopPayloads.ServerOffer(newId(), new ItemStack(item, count), coins));
     }
 
     private static String newId() {
@@ -145,8 +109,9 @@ public final class PixelShopManager {
         try {
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registryAccess);
             JsonObject root = JsonParser.parseString(Files.readString(saveFile)).getAsJsonObject();
+            int schemaVer = root.has("shopSchemaVersion") ? root.get("shopSchemaVersion").getAsInt() : 1;
 
-            if (root.has("serverOffers") && root.get("serverOffers").isJsonArray()) {
+            if (schemaVer >= 2 && root.has("serverOffers") && root.get("serverOffers").isJsonArray()) {
                 initializedDefaults = true;
                 for (JsonElement el : root.getAsJsonArray("serverOffers")) {
                     JsonObject obj = el.getAsJsonObject();
@@ -177,7 +142,11 @@ public final class PixelShopManager {
                     if (val > 0) PENDING_COINS.put(entry.getKey(), val);
                 }
             }
-            if (!initializedDefaults) resetServerOffersToDefaults();
+            initializedDefaults = true;
+            if (schemaVer < 2) {
+                // One-time cleanup of old pre-filled default offers; keeps player listings & pending coins intact!
+                save();
+            }
         } catch (Exception ignored) {
             resetServerOffersToDefaults();
         }
@@ -188,6 +157,7 @@ public final class PixelShopManager {
         try {
             RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registryAccess);
             JsonObject root = new JsonObject();
+            root.addProperty("shopSchemaVersion", 2);
 
             JsonArray offersArr = new JsonArray();
             for (ShopPayloads.ServerOffer o : SERVER_OFFERS) {

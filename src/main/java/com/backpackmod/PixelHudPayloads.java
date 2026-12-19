@@ -16,6 +16,7 @@ public final class PixelHudPayloads {
     public static final int TERR_OWN = 1;
     public static final int TERR_TRUSTED = 2;
     public static final int TERR_OTHER = 3;
+    public static final int TERR_SPAWN = 4;
 
     public static final int TOAST_INFO = 0;
     public static final int TOAST_CLAN = 1;
