@@ -63,6 +63,8 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(PadlockPayloads.PadlockActionPayload.TYPE, PadlockPayloads.PadlockActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelAdminPayloads.SyncAdminPayload.TYPE, PixelAdminPayloads.SyncAdminPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PixelAdminPayloads.AdminActionPayload.TYPE, PixelAdminPayloads.AdminActionPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.SyncHudStatePayload.TYPE, PixelHudPayloads.SyncHudStatePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.PixelToastPayload.TYPE, PixelHudPayloads.PixelToastPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -116,6 +118,7 @@ public class BackpackMod implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             PixelShopManager.notifyPendingOnJoin(handler.player);
             PixelSocialManager.onPlayerJoin(handler.player);
+            PixelHudSyncManager.syncForPlayer(handler.player);
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -273,6 +276,7 @@ public class BackpackMod implements ModInitializer {
             GravestoneManager.tick(server);
             ChunkAnchorManager.tick(server);
             PixelSocialManager.tick(server);
+            PixelHudSyncManager.tick(server);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 BackpackLogic.tickAutoRefill(p);
                 BackpackLogic.tickMagnet(p); // every tick so drops never slip past magnet!

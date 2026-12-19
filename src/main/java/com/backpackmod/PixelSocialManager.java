@@ -145,6 +145,14 @@ public final class PixelSocialManager {
         return uuid != null && ACTIVE_DUELS.containsKey(uuid);
     }
 
+    public static String getActiveDuelOpponentUuid(UUID uuid) {
+        if (uuid == null) return "";
+        ActiveDuel d = ACTIVE_DUELS.get(uuid);
+        if (d == null) return "";
+        UUID opp = d.other(uuid);
+        return opp == null ? "" : opp.toString();
+    }
+
     public static void markActivity(ServerPlayer sp) {
         if (sp == null) return;
         AfkTrack tr = AFK_STATE.computeIfAbsent(sp.getUUID(), k -> new AfkTrack());
@@ -393,6 +401,9 @@ public final class PixelSocialManager {
                 .withStyle(ChatFormatting.AQUA));
         target.sendSystemMessage(Component.translatable("message.backpackmod.tpa_received", sender.getName().getString())
                 .withStyle(ChatFormatting.GOLD));
+        PixelHudSyncManager.sendToast(target, PixelHudPayloads.TOAST_TPA,
+                "gui.backpackmod.toast_tpa_title", "gui.backpackmod.toast_tpa_body",
+                sender.getName().getString(), "", "minecraft:ender_pearl");
         target.level().playSound(null, target.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
     }
 
@@ -464,6 +475,10 @@ public final class PixelSocialManager {
         target.sendSystemMessage(Component.translatable(
                 prize > 0 ? "message.backpackmod.duel_received_prize" : "message.backpackmod.duel_received_friendly",
                 challenger.getName().getString(), prize).withStyle(ChatFormatting.GOLD));
+        PixelHudSyncManager.sendToast(target, PixelHudPayloads.TOAST_DUEL,
+                "gui.backpackmod.toast_duel_title",
+                prize > 0 ? "gui.backpackmod.toast_duel_body_prize" : "gui.backpackmod.toast_duel_body_free",
+                challenger.getName().getString(), String.valueOf(prize), "minecraft:diamond_sword");
         target.level().playSound(null, target.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.45f, 1.4f);
     }
 

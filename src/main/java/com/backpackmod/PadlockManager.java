@@ -344,6 +344,29 @@ public final class PadlockManager {
         return new ArrayList<>(merged.values());
     }
 
+    public static List<PixelHudPayloads.PadlockHint> getNearbyLocks(Level level, BlockPos center, int radius) {
+        List<PixelHudPayloads.PadlockHint> out = new ArrayList<>();
+        if (level == null || center == null || LOCKS.isEmpty()) return out;
+        String dim = level.dimension().identifier().toString();
+        int rSq = radius * radius;
+        for (LockEntry le : LOCKS.values()) {
+            if (!dim.equals(le.dimension)) continue;
+            int dx = le.x - center.getX();
+            int dy = le.y - center.getY();
+            int dz = le.z - center.getZ();
+            if (dx * dx + dy * dy + dz * dz > rSq) continue;
+            String owner = le.ownerName != null ? le.ownerName : "Locked";
+            out.add(new PixelHudPayloads.PadlockHint(le.x, le.y, le.z, owner));
+            BlockPos pos = new BlockPos(le.x, le.y, le.z);
+            BlockPos other = getConnectedHalf(level, pos);
+            if (other != null) {
+                out.add(new PixelHudPayloads.PadlockHint(other.getX(), other.getY(), other.getZ(), owner));
+            }
+            if (out.size() >= 48) break;
+        }
+        return out;
+    }
+
     private static BlockPos canonicalPos(Level level, BlockPos pos, BlockState state) {
         if (state.getBlock() instanceof DoorBlock && state.hasProperty(DoorBlock.HALF)
                 && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {

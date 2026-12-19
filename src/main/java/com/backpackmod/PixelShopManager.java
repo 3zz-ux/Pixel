@@ -423,6 +423,9 @@ public final class PixelShopManager {
                     "message.backpackmod.market_sold_online",
                     buyer.getName().getString(), listing.stack().getCount(), listing.stack().getHoverName(), listing.priceCoins()
             ));
+            PixelHudSyncManager.sendToast(seller, PixelHudPayloads.TOAST_MARKET,
+                    "gui.backpackmod.toast_market_title", "gui.backpackmod.toast_market_body",
+                    buyer.getName().getString(), String.valueOf(listing.priceCoins()), "backpackmod:gold_coin");
         } else {
             addPendingCoins(listing.sellerUuid(), listing.priceCoins());
         }
@@ -508,6 +511,9 @@ public final class PixelShopManager {
         int pending = getPendingCoins(player.getStringUUID());
         if (pending > 0) {
             player.sendSystemMessage(Component.translatable("message.backpackmod.market_pending_join", pending));
+            PixelHudSyncManager.sendToast(player, PixelHudPayloads.TOAST_MARKET,
+                    "gui.backpackmod.toast_market_offline_title", "gui.backpackmod.toast_market_offline_body",
+                    String.valueOf(pending), "", "backpackmod:gold_coin");
         }
     }
 

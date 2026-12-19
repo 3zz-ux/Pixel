@@ -5,6 +5,7 @@ import com.backpackmod.BackpackLogic;
 import com.backpackmod.BackpackMod;
 import com.backpackmod.BackpackUpgrades;
 import com.backpackmod.ModRegistry;
+import com.backpackmod.PixelHudPayloads;
 import com.backpackmod.PixelShopCatalog;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -13,26 +14,27 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Pixel HUD Overlay (cycle modes with 'H': FULL -> COMPACT -> OFF):
+ * Pixel HUD Pro Overlay (cycle modes with 'H': FULL -> COMPACT -> OFF):
  *
  * 1. Top-Right Info Card:
  *    - Row 1: Coordinates, Cardinal Direction, Biome & Dimension badge
- *    - Row 2: Real-World Local Clock (12h AM/PM), Live Color-Coded FPS & Night Vision indicator
+ *    - Row 2: Real-World Local Clock (12h AM/PM), Live Color-Coded FPS, Ping (ms), In-Game Day & Night Vision badge
  *    - Row 3: Pixel Coin balance, Equipped Backpack slots & live upgrade badges (M / F / R / C)
- *
- * 2. Bottom-Right Floating Armor & Tools HUD (transparent, no background box):
- *    - Right vertical stack: Helmet, Chestplate, Leggings, Boots (grey pixel-art outline when empty,
- *      actual item icon + durability number to the left when equipped)
- *    - Left vertical stack: Main-Hand & Off-Hand (sword / shield outline when empty, dynamically swaps
- *      to the exact held tool/weapon/item icon + durability number to the left when held!)
+ *    - Row 4: Territory Owner Strip (Your Land / Clan Land / Claimed / Wilderness) + Live PvP ON/OFF badge
+ * 2. Top-Center Jade-style Target HUD (Blocks, Crops, Padlocks, Mobs, Villagers, Players)
+ * 3. Bottom-Left Live Loot Pickup Feed
+ * 4. Slide-In Pixel Toast Notifications (directly below Top-Right Card)
+ * 5. Bottom-Right Floating Armor & Tools HUD
  */
 public final class PixelHudOverlay {
     public enum HudMode {
@@ -89,7 +91,6 @@ public final class PixelHudOverlay {
     }
 
     private static void render(GuiGraphicsExtractor g) {
-        if (mode == HudMode.OFF) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
         if (mc.gui.hud.isHidden()) return;
@@ -97,6 +98,13 @@ public final class PixelHudOverlay {
         if (mc.gui.screen() != null) return;
 
         Font font = mc.font;
+
+        if (mode == HudMode.OFF) {
+            // Even when HUD is off, still allow important slide-in toasts if enabled
+            PixelToastManager.render(g, font, 8);
+            return;
+        }
+
         BlockPos pos = mc.player.blockPosition();
         Direction facing = mc.player.getDirection();
         String dirTag = switch (facing) {
@@ -124,26 +132,43 @@ public final class PixelHudOverlay {
         String fpsStr = fps + " FPS";
         int fpsCol = fpsColor(fps);
 
+        int pingMs = readPlayerPing(mc);
+        long inGameDay = (Math.max(0L, mc.level.getOverworldClockTime()) / 24000L) + 1L;
+
         int coins = PixelShopCatalog.countInInventory(mc.player.getInventory(), ModRegistry.GOLD_COIN);
         String coinText = coins + " P";
         boolean nvOn = BackpackClient.isNightVisionActive();
 
-        // 1. Render Top-Right Info Card (FULL or COMPACT)
+        // 1. Render Top-Right Info Card (FULL or COMPACT) and capture bottom Y for sliding Toasts
+        int topCardBottomY;
         if (mode == HudMode.COMPACT) {
-            renderCompact(g, font, pos, dirTag, clockGlyph, clockGlyphColor, realClockStr, fpsStr, fpsCol, coinText, nvOn);
+            topCardBottomY = renderCompact(g, font, pos, dirTag, clockGlyph, clockGlyphColor, realClockStr,
+                    fpsStr, fpsCol, pingMs, coinText, nvOn);
         } else {
-            renderFullTopRight(g, mc, font, pos, dirTag, biomeName, dimTag, clockGlyph, clockGlyphColor,
-                    realClockStr, fpsStr, fpsCol, coinText, nvOn);
+            topCardBottomY = renderFullTopRight(g, mc, font, pos, dirTag, biomeName, dimTag, clockGlyph, clockGlyphColor,
+                    realClockStr, fpsStr, fpsCol, pingMs, inGameDay, coinText, nvOn);
         }
 
-        // 2. Render Bottom-Right Floating Armor & Tools HUD (transparent, no box)
+        // 2. Render Top-Center Jade-style Target HUD (Blocks / Crops / Padlocks / Entities / Players)
+        PixelTargetHud.render(g, mc, font);
+
+        // 3. Render Bottom-Left Live Loot Pickup Feed
+        PixelLootFeed.render(g, font);
+
+        // 4. Render Sliding Pixel Toast Notifications cleanly below the Top-Right card
+        PixelToastManager.render(g, font, topCardBottomY + 6);
+
+        // 5. Render Bottom-Right Floating Armor & Tools HUD (transparent, no box)
         renderBottomRightGearHud(g, mc, font);
     }
 
-    private static void renderFullTopRight(GuiGraphicsExtractor g, Minecraft mc, Font font,
-                                           BlockPos pos, String dirTag, String biomeName, String dimTag,
-                                           String clockGlyph, int clockGlyphColor, String realClockStr,
-                                           String fpsStr, int fpsCol, String coinText, boolean nvOn) {
+    private static int renderFullTopRight(GuiGraphicsExtractor g, Minecraft mc, Font font,
+                                          BlockPos pos, String dirTag, String biomeName, String dimTag,
+                                          String clockGlyph, int clockGlyphColor, String realClockStr,
+                                          String fpsStr, int fpsCol, int pingMs, long inGameDay,
+                                          String coinText, boolean nvOn) {
+        boolean showTerr = PixelHudPrefs.get().showTerritoryBar;
+
         String coordNumbers = pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
         String dirPart = " [" + dirTag + "] ";
         String dimBadge = dimTag.isEmpty() ? "" : (" [" + dimTag + "]");
@@ -152,8 +177,13 @@ public final class PixelHudOverlay {
                 + font.width(biomeName) + (dimBadge.isEmpty() ? 0 : font.width(dimBadge) + 2);
 
         String clockLabel = " " + realClockStr;
-        int row2W = font.width(clockGlyph) + font.width(clockLabel) + font.width("  •  ")
-                + font.width(fpsStr) + (nvOn ? font.width("  NV") : 0);
+        String pingStr = pingMs > 0 ? (pingMs + "ms") : "";
+        String dayStr = Component.translatable("gui.backpackmod.hud_day", inGameDay).getString();
+        int row2W = font.width(clockGlyph) + font.width(clockLabel)
+                + font.width(" • ") + font.width(fpsStr)
+                + (pingStr.isEmpty() ? 0 : font.width(" • ") + font.width(pingStr))
+                + (showTerr ? (font.width(" • ") + font.width(dayStr)) : 0)
+                + (nvOn ? font.width(" NV") : 0);
 
         ItemStack eqPack = BackpackLogic.equipped(mc.player);
         boolean hasPack = eqPack.getItem() instanceof BackpackItem;
@@ -167,8 +197,35 @@ public final class PixelHudOverlay {
         int row3W = 18 + font.width(coinText)
                 + (hasPack ? (10 + 18 + font.width(packText) + 8 + font.width("M F R C")) : 0);
 
-        int boxW = Math.max(Math.max(row1W, row2W), row3W) + 16;
-        int boxH = 51;
+        String terrLabel = "";
+        int terrCol = 0xFF94A3B8;
+        String pvpLabel = "";
+        int pvpCol = 0xFF69F0AE;
+        int row4W = 0;
+        if (showTerr) {
+            int tk = PixelHudState.territoryKind();
+            String tn = PixelHudState.territoryName();
+            if (tk == PixelHudPayloads.TERR_OWN) {
+                terrLabel = Component.translatable("gui.backpackmod.hud_terr_own").getString();
+                terrCol = 0xFF69F0AE;
+            } else if (tk == PixelHudPayloads.TERR_TRUSTED) {
+                terrLabel = Component.translatable("gui.backpackmod.hud_terr_clan", tn).getString();
+                terrCol = 0xFF38BDF8;
+            } else if (tk == PixelHudPayloads.TERR_OTHER) {
+                terrLabel = Component.translatable("gui.backpackmod.hud_terr_other", tn).getString();
+                terrCol = 0xFFFFD54F;
+            } else {
+                terrLabel = Component.translatable("gui.backpackmod.hud_terr_wild").getString();
+                terrCol = 0xFF94A3B8;
+            }
+            boolean pvpOn = PixelHudState.selfPvpEnabled();
+            pvpLabel = Component.translatable(pvpOn ? "gui.backpackmod.hud_pvp_on" : "gui.backpackmod.hud_pvp_off").getString();
+            pvpCol = pvpOn ? 0xFFFF7B7B : 0xFF69F0AE;
+            row4W = font.width(terrLabel) + 14 + font.width(pvpLabel);
+        }
+
+        int boxW = Math.max(Math.max(row1W, row2W), Math.max(row3W, row4W)) + 16;
+        int boxH = showTerr ? 67 : 51;
         int x = computeHudX(g.guiWidth(), boxW);
         int y = 6;
 
@@ -190,19 +247,31 @@ public final class PixelHudOverlay {
             g.text(font, dimBadge, cx + 2, r1Y, dimCol, true);
         }
 
-        // Row 2: Real-world clock + FPS + Optional NV badge
+        // Row 2: Real-world clock + FPS + Ping (ms) + Day + Optional NV badge
         int r2Y = y + 18;
         cx = x + 8;
         g.text(font, clockGlyph, cx, r2Y, clockGlyphColor, true);
         cx += font.width(clockGlyph);
         g.text(font, clockLabel, cx, r2Y, 0xFFE0E6F0, true);
         cx += font.width(clockLabel);
-        g.text(font, "  •  ", cx, r2Y, 0xFF606C84, false);
-        cx += font.width("  •  ");
+        g.text(font, " • ", cx, r2Y, 0xFF606C84, false);
+        cx += font.width(" • ");
         g.text(font, fpsStr, cx, r2Y, fpsCol, true);
         cx += font.width(fpsStr);
+        if (!pingStr.isEmpty()) {
+            g.text(font, " • ", cx, r2Y, 0xFF606C84, false);
+            cx += font.width(" • ");
+            g.text(font, pingStr, cx, r2Y, pingColor(pingMs), true);
+            cx += font.width(pingStr);
+        }
+        if (showTerr) {
+            g.text(font, " • ", cx, r2Y, 0xFF606C84, false);
+            cx += font.width(" • ");
+            g.text(font, dayStr, cx, r2Y, 0xFFCBD5E1, false);
+            cx += font.width(dayStr);
+        }
         if (nvOn) {
-            g.text(font, "  NV", cx, r2Y, 0xFFB388FF, true);
+            g.text(font, " NV", cx, r2Y, 0xFFB388FF, true);
         }
 
         // Subtle divider before Row 3
@@ -224,17 +293,30 @@ public final class PixelHudOverlay {
             bx = drawUpgradeLetter(g, font, "R", bx, r3Y + 2, up.autoRefill());
             drawUpgradeLetter(g, font, "C", bx, r3Y + 2, up.autoCompact());
         }
+
+        // Row 4: Territory Owner & Live PvP Status Strip
+        if (showTerr) {
+            g.fill(x + 7, y + 50, x + boxW - 7, y + 51, COL_DIVIDER);
+            int r4Y = y + 54;
+            g.text(font, terrLabel, x + 8, r4Y, terrCol, true);
+            int pvpX = x + boxW - font.width(pvpLabel) - 8;
+            g.text(font, pvpLabel, pvpX, r4Y, pvpCol, true);
+        }
+
+        return y + boxH;
     }
 
-    private static void renderCompact(GuiGraphicsExtractor g, Font font, BlockPos pos, String dirTag,
-                                      String clockGlyph, int clockGlyphColor, String realClockStr,
-                                      String fpsStr, int fpsCol, String coinText, boolean nvOn) {
+    private static int renderCompact(GuiGraphicsExtractor g, Font font, BlockPos pos, String dirTag,
+                                     String clockGlyph, int clockGlyphColor, String realClockStr,
+                                     String fpsStr, int fpsCol, int pingMs, String coinText, boolean nvOn) {
         String coords = pos.getX() + "," + pos.getY() + "," + pos.getZ() + " [" + dirTag + "]";
         String sep = " • ";
+        String pingStr = pingMs > 0 ? (pingMs + "ms") : "";
         int w = font.width(coords) + font.width(sep)
                 + font.width(clockGlyph) + font.width(" " + realClockStr) + font.width(sep)
-                + font.width(fpsStr) + font.width(sep)
-                + font.width(coinText)
+                + font.width(fpsStr)
+                + (pingStr.isEmpty() ? 0 : font.width(sep) + font.width(pingStr))
+                + font.width(sep) + font.width(coinText)
                 + (nvOn ? font.width(" NV") : 0)
                 + 14;
         int h = 19;
@@ -257,6 +339,12 @@ public final class PixelHudOverlay {
         cx += font.width(sep);
         g.text(font, fpsStr, cx, ty, fpsCol, true);
         cx += font.width(fpsStr);
+        if (!pingStr.isEmpty()) {
+            g.text(font, sep, cx, ty, 0xFF606C84, false);
+            cx += font.width(sep);
+            g.text(font, pingStr, cx, ty, pingColor(pingMs), true);
+            cx += font.width(pingStr);
+        }
         g.text(font, sep, cx, ty, 0xFF606C84, false);
         cx += font.width(sep);
         g.text(font, coinText, cx, ty, 0xFFFFD54F, true);
@@ -264,14 +352,21 @@ public final class PixelHudOverlay {
         if (nvOn) {
             g.text(font, " NV", cx, ty, 0xFFB388FF, true);
         }
+        return y + h;
     }
 
-    /**
-     * Renders the clean floating Bottom-Right Armor & Tools HUD (no background box):
-     * - Right column: Helmet, Chestplate, Leggings, Boots (stacked vertically)
-     * - Left column: Main-Hand (upper) & Off-Hand (lower) — dynamically displays the exact equipped tool/item,
-     *   or a clean grey pixel-art outline silhouette when empty, with remaining durability rendered to the left!
-     */
+    private static int readPlayerPing(Minecraft mc) {
+        if (mc.player == null || mc.getConnection() == null) return 0;
+        PlayerInfo info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+        return info == null ? 0 : Math.max(0, info.getLatency());
+    }
+
+    public static int pingColor(int pingMs) {
+        if (pingMs <= 80) return 0xFF69F0AE;
+        if (pingMs <= 160) return 0xFFFFD54F;
+        return 0xFFFF6E6E;
+    }
+
     private static void renderBottomRightGearHud(GuiGraphicsExtractor g, Minecraft mc, Font font) {
         int screenW = g.guiWidth();
         int screenH = g.guiHeight();
@@ -281,13 +376,11 @@ public final class PixelHudOverlay {
         int baseY = computeGearBaseY(screenH);
         int stepY = 18;
 
-        // Right column: 4 Armor slots (Helmet -> Chestplate -> Leggings -> Boots)
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.HEAD), TEX_EMPTY_HELMET, armorX, baseY);
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.CHEST), TEX_EMPTY_CHESTPLATE, armorX, baseY + stepY);
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.LEGS), TEX_EMPTY_LEGGINGS, armorX, baseY + stepY * 2);
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.FEET), TEX_EMPTY_BOOTS, armorX, baseY + stepY * 3);
 
-        // Left column: Main-Hand (aligned upper) & Off-Hand (aligned lower)
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.MAINHAND), TEX_EMPTY_SWORD, handX, baseY + 4);
         drawFloatingGearSlot(g, font, mc.player.getItemBySlot(EquipmentSlot.OFFHAND), TEX_EMPTY_SHIELD, handX, baseY + 40);
     }
@@ -299,10 +392,8 @@ public final class PixelHudOverlay {
             return;
         }
 
-        // Render the exact equipped item (sword, pickaxe, axe, shovel, hammer, shield, armor, etc.)
         g.item(stack, iconX, iconY);
 
-        // Show remaining durability to the LEFT of the icon (or stack count if non-damageable > 1)
         if (stack.isDamageableItem() && stack.getMaxDamage() > 0) {
             int max = stack.getMaxDamage();
             int remaining = Math.max(0, max - stack.getDamageValue());
@@ -332,49 +423,39 @@ public final class PixelHudOverlay {
         return x + font.width(letter) + 3;
     }
 
-    // === Pure, unit-testable layout, formatting & color helpers ===
-
-    /** Anchors the top-right HUD card cleanly with a 6px margin. */
     public static int computeHudX(int screenWidth, int boxWidth) {
         return Math.max(6, screenWidth - boxWidth - 6);
     }
 
-    /** Bottom-right armor column X coordinate (16px icon + 8px right margin). */
     public static int computeArmorColumnX(int screenWidth) {
         return Math.max(64, screenWidth - 24);
     }
 
-    /** Hand column X coordinate (positioned cleanly left of armor durability numbers). */
     public static int computeHandColumnX(int armorColumnX) {
         return Math.max(16, armorColumnX - 56);
     }
 
-    /** Bottom-right armor stack top Y coordinate (4 slots * 18px + 8px bottom margin). */
     public static int computeGearBaseY(int screenHeight) {
         return Math.max(8, screenHeight - 78);
     }
 
-    /** Formats real-world LocalTime into crisp 12-hour clock string (e.g., "08:45 PM"). */
     public static String formatRealWorldTime(LocalTime time) {
         if (time == null) return "12:00 PM";
         return time.format(REAL_CLOCK_FMT);
     }
 
-    /** True between 06:00 and 17:59 real-world local time (used for Sun vs Moon glyph). */
     public static boolean isRealWorldDaytime(LocalTime time) {
         if (time == null) return true;
         int h = time.getHour();
         return h >= 6 && h < 18;
     }
 
-    /** Color-codes FPS: green >= 60, gold >= 30, coral-red < 30. */
     public static int fpsColor(int fps) {
         if (fps >= 60) return 0xFF69F0AE;
         if (fps >= 30) return 0xFFFFD54F;
         return 0xFFFF6E6E;
     }
 
-    /** Clean white for healthy gear (>30%), amber for 15–30%, bright red warning for <=15%. */
     public static int durabilityTextColor(float ratio) {
         if (ratio > 0.30f) return 0xFFFFFFFF;
         if (ratio > 0.15f) return 0xFFFFD54F;

@@ -7,6 +7,7 @@ import com.backpackmod.ModRegistry;
 import com.backpackmod.OpenBackpackPayload;
 import com.backpackmod.PadlockPayloads;
 import com.backpackmod.PixelAdminPayloads;
+import com.backpackmod.PixelHudPayloads;
 import com.backpackmod.PixelSocialPayloads;
 import com.backpackmod.ShopPayloads;
 import com.backpackmod.TradePayloads;
@@ -16,6 +17,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
@@ -42,6 +44,7 @@ public class BackpackClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        PixelHudPrefs.load();
         MenuScreens.register(ModRegistry.BACKPACK_MENU, BackpackScreen::new);
         ModelLayerRegistry.registerModelLayer(LAYER, BackpackModel::createLayer);
 
@@ -139,6 +142,19 @@ public class BackpackClient implements ClientModInitializer {
                     }
                 }));
 
+        ClientPlayNetworking.registerGlobalReceiver(PixelHudPayloads.SyncHudStatePayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> PixelHudState.applySync(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(PixelHudPayloads.PixelToastPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> PixelToastManager.pushFromPayload(payload)));
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            PixelHudState.clear();
+            PixelLootFeed.clear();
+            PixelToastManager.clear();
+            PixelOverheadHealthRenderer.clear();
+        });
+
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.open", InputConstants.KEY_B, pixelCategory));
@@ -148,6 +164,8 @@ public class BackpackClient implements ClientModInitializer {
         adminPanelKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.backpackmod.admin_panel", InputConstants.KEY_O, pixelCategory));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            PixelLootFeed.onClientTick(mc);
+
             while (openKey.consumeClick()) {
                 if (mc.player != null) ClientPlayNetworking.send(new OpenBackpackPayload());
             }
@@ -193,6 +211,7 @@ public class BackpackClient implements ClientModInitializer {
         });
 
         HammerOutlineRenderer.register();
+        PixelOverheadHealthRenderer.register();
         PixelHudOverlay.register();
     }
 }

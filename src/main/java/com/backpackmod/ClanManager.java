@@ -189,6 +189,9 @@ public final class ClanManager {
                 .withStyle(ChatFormatting.GREEN));
         target.sendSystemMessage(Component.translatable("message.backpackmod.clan_invite_received",
                 c.name, inviter.getName().getString()).withStyle(ChatFormatting.AQUA));
+        PixelHudSyncManager.sendToast(target, PixelHudPayloads.TOAST_CLAN,
+                "gui.backpackmod.toast_clan_title", "gui.backpackmod.toast_clan_body",
+                c.name, inviter.getName().getString(), "minecraft:shield");
         target.level().playSound(null, target.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.65f, 1.25f);
         return true;
     }

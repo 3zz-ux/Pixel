@@ -37,6 +37,7 @@ public class PixelHubScreen extends Screen {
 
     private PixelSocialPayloads.SyncSocialPayload data;
     private int tab;
+    private int settingsSubTab = 0; // 0 = General, 1 = Pixel HUD Pro
     private int playersPage = 0;
     private int membersPage = 0;
     private int guideChapter = 0;
@@ -141,22 +142,63 @@ public class PixelHubScreen extends Screen {
     // ==================== TAB 0: SETTINGS ====================
 
     private void buildSettingsWidgets(int x, int y) {
+        // Sub-tab switcher: [ General ] | [ Pixel HUD Pro ]
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.backpackmod.set_sub_general")
+                        .withStyle(settingsSubTab == 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY),
+                b -> { settingsSubTab = 0; rebuildWidgets(); })
+                .bounds(x + 12, y + 54, 182, 16).build());
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.backpackmod.set_sub_hud")
+                        .withStyle(settingsSubTab == 1 ? ChatFormatting.AQUA : ChatFormatting.GRAY),
+                b -> { settingsSubTab = 1; rebuildWidgets(); })
+                .bounds(x + 202, y + 54, 182, 16).build());
+
+        if (settingsSubTab == 1) {
+            PixelHudPrefs hp = PixelHudPrefs.get();
+            int bx = x + PANEL_W - 92;
+            addRenderableWidget(Button.builder(toggleLabel(hp.showTargetHud, false), b -> {
+                hp.showTargetHud = !hp.showTargetHud; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 79, 74, 18).build());
+
+            addRenderableWidget(Button.builder(toggleLabel(hp.showOverheadBars, false), b -> {
+                hp.showOverheadBars = !hp.showOverheadBars; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 108, 74, 18).build());
+
+            addRenderableWidget(Button.builder(toggleLabel(hp.overheadShowPassive, false), b -> {
+                hp.overheadShowPassive = !hp.overheadShowPassive; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 137, 74, 18).build());
+
+            addRenderableWidget(Button.builder(toggleLabel(hp.showLootFeed, false), b -> {
+                hp.showLootFeed = !hp.showLootFeed; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 166, 74, 18).build());
+
+            addRenderableWidget(Button.builder(toggleLabel(hp.showTerritoryBar, false), b -> {
+                hp.showTerritoryBar = !hp.showTerritoryBar; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 195, 74, 18).build());
+
+            addRenderableWidget(Button.builder(toggleLabel(hp.showToasts, false), b -> {
+                hp.showToasts = !hp.showToasts; PixelHudPrefs.save(); rebuildWidgets();
+            }).bounds(bx, y + 224, 74, 18).build());
+            return;
+        }
+
         int bx = x + PANEL_W - 100;
 
         // PvP Toggle
         addRenderableWidget(Button.builder(toggleLabel(data.pvpEnabled(), true),
                 b -> sendAction(PixelSocialPayloads.ACT_TOGGLE_PVP, "", "", 0))
-                .bounds(bx, y + 66, 82, 20).build());
+                .bounds(bx, y + 81, 82, 18).build());
 
         // Smart AFK Shield Toggle
         addRenderableWidget(Button.builder(toggleLabel(data.afkShieldEnabled(), false),
                 b -> sendAction(PixelSocialPayloads.ACT_TOGGLE_AFK_SHIELD, "", "", 0))
-                .bounds(bx, y + 108, 82, 20).build());
+                .bounds(bx, y + 119, 82, 18).build());
 
         // Smart Mob Grief Control (clickable for Admins, status display for players)
         Button griefBtn = Button.builder(toggleLabel(data.smartMobGriefControl(), false),
                 b -> sendAction(PixelSocialPayloads.ACT_TOGGLE_MOB_GRIEF, "", "", 0))
-                .bounds(bx, y + 150, 82, 20).build();
+                .bounds(bx, y + 157, 82, 18).build();
         griefBtn.active = data.isAdmin();
         addRenderableWidget(griefBtn);
 
@@ -437,20 +479,37 @@ public class PixelHubScreen extends Screen {
     }
 
     private void drawSettingsTab(GuiGraphicsExtractor g, int x, int y) {
+        if (settingsSubTab == 1) {
+            PixelHudPrefs hp = PixelHudPrefs.get();
+            drawHudToggleRow(g, x + 12, y + 75, PANEL_W - 24, new ItemStack(Items.SPYGLASS),
+                    "gui.backpackmod.hud_opt_target", hp.showTargetHud);
+            drawHudToggleRow(g, x + 12, y + 104, PANEL_W - 24, new ItemStack(Items.GOLDEN_APPLE),
+                    "gui.backpackmod.hud_opt_overhead", hp.showOverheadBars);
+            drawHudToggleRow(g, x + 12, y + 133, PANEL_W - 24, new ItemStack(Items.WHEAT),
+                    "gui.backpackmod.hud_opt_passive", hp.overheadShowPassive);
+            drawHudToggleRow(g, x + 12, y + 162, PANEL_W - 24, new ItemStack(ModRegistry.GOLD_COIN),
+                    "gui.backpackmod.hud_opt_loot", hp.showLootFeed);
+            drawHudToggleRow(g, x + 12, y + 191, PANEL_W - 24, new ItemStack(ModRegistry.PIXEL_LAND_CLAIM),
+                    "gui.backpackmod.hud_opt_territory", hp.showTerritoryBar);
+            drawHudToggleRow(g, x + 12, y + 220, PANEL_W - 24, new ItemStack(Items.BELL),
+                    "gui.backpackmod.hud_opt_toasts", hp.showToasts);
+            return;
+        }
+
         // Card 1: PvP Toggle
-        drawSettingCard(g, x + 12, y + 58, PANEL_W - 24, 38, new ItemStack(Items.DIAMOND_SWORD),
+        drawSettingCard(g, x + 12, y + 74, PANEL_W - 24, 34, new ItemStack(Items.DIAMOND_SWORD),
                 Component.translatable("gui.backpackmod.set_pvp_title"),
                 Component.translatable("gui.backpackmod.set_pvp_desc"),
                 data.pvpEnabled() ? PixelUiTheme.COL_CRIMSON : PixelUiTheme.COL_EMERALD);
 
         // Card 2: Smart AFK Shield
-        drawSettingCard(g, x + 12, y + 100, PANEL_W - 24, 38, new ItemStack(Items.SHIELD),
+        drawSettingCard(g, x + 12, y + 112, PANEL_W - 24, 34, new ItemStack(Items.SHIELD),
                 Component.translatable("gui.backpackmod.set_afk_title"),
                 Component.translatable("gui.backpackmod.set_afk_desc"),
                 data.afkShieldEnabled() ? PixelUiTheme.COL_CYAN : PixelUiTheme.COL_BORDER);
 
         // Card 3: Smart Mob Grief Control
-        drawSettingCard(g, x + 12, y + 142, PANEL_W - 24, 38, new ItemStack(Items.CREEPER_HEAD),
+        drawSettingCard(g, x + 12, y + 150, PANEL_W - 24, 34, new ItemStack(Items.CREEPER_HEAD),
                 Component.translatable("gui.backpackmod.set_grief_title"),
                 Component.translatable("gui.backpackmod.set_grief_desc"),
                 data.smartMobGriefControl() ? PixelUiTheme.COL_EMERALD : PixelUiTheme.COL_BORDER);
@@ -473,6 +532,12 @@ public class PixelHubScreen extends Screen {
 
         g.text(this.font, Component.translatable("gui.backpackmod.set_hotkey_hint"),
                 x + 22, y + 240, PixelUiTheme.COL_TEXT_MUTED, false);
+    }
+
+    private void drawHudToggleRow(GuiGraphicsExtractor g, int x, int y, int w, ItemStack icon, String key, boolean on) {
+        PixelUiTheme.drawCard(g, x, y, w, 26, PixelUiTheme.COL_CARD, on ? PixelUiTheme.COL_CYAN : PixelUiTheme.COL_CARD_BORDER);
+        g.item(icon, x + 7, y + 5);
+        g.text(this.font, Component.translatable(key), x + 28, y + 9, PixelUiTheme.COL_TEXT_PRIMARY, true);
     }
 
     private void drawSettingCard(GuiGraphicsExtractor g, int cx, int cy, int cw, int ch, ItemStack icon,
