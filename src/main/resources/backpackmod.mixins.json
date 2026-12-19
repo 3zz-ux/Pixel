@@ -1,8 +1,9 @@
 {
   "required": true,
   "package": "com.backpackmod.mixin",
+  "plugin": "com.backpackmod.mixin.PixelMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["AbstractContainerMenuMixin", "AbstractCookingRecipeMixin", "InventoryMenuMixin", "ExperienceOrbAccessor", "ItemEntityMixin", "ServerExplosionMixin", "EndermanTakeBlockMixin", "EndermanLeaveBlockMixin", "HopperBlockEntityMixin", "PlayerDisplayNameMixin", "ServerPlayerTabNameMixin", "BaseSpawnerAccessor", "BaseSpawnerMixin", "ArmorStandMixin", "ItemInstanceMixin", "ContainerMixin", "ItemStackCodecMixin", "ItemStackTemplateMixin", "DataComponentsMixin", "MerchantOfferMixin", "MerchantMenuAccessor", "AbstractVillagerAccessor"],
-  "client": ["AvatarRenderStateMixin", "AvatarRendererMixin", "InventoryScreenMixin", "GameRendererMixin", "LightmapRenderStateExtractorMixin", "ItemInHandRendererMixin", "GuiGraphicsExtractorMixin", "MerchantScreenMixin"],
+  "client": ["AvatarRenderStateMixin", "AvatarRendererMixin", "InventoryScreenMixin", "GameRendererMixin", "LightmapRenderStateExtractorMixin", "ItemInHandRendererMixin", "GuiGraphicsExtractorMixin", "MerchantScreenMixin", "HudEffectsMixin", "XaeroWorldMapHighlighterMixin", "XaeroMinimapHighlighterMixin"],
   "injectors": { "defaultRequire": 1 }
 }

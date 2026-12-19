@@ -49,12 +49,10 @@ public final class ModRegistry {
     public static Block PIXEL_WAYSTONE_BLOCK;
     public static Block PIXEL_WORKBENCH_BLOCK;
     public static Block PIXEL_GRAVESTONE_BLOCK;
-    public static Block PIXEL_CHUNK_ANCHOR_BLOCK;
 
     public static Item GOLD_COIN;
     public static Item PIXEL_WORKBENCH_ITEM;
     public static Item PIXEL_GRAVESTONE_ITEM;
-    public static Item PIXEL_CHUNK_ANCHOR_ITEM;
     public static Item PIXEL_VILLAGER_ORB;
     public static Item PIXEL_PADLOCK;
     public static Item PIXEL_TITLE_TICKET;
@@ -131,12 +129,6 @@ public final class ModRegistry {
                         .lightLevel(s -> 7)
                         .noOcclusion());
 
-        PIXEL_CHUNK_ANCHOR_BLOCK = block("pixel_chunk_anchor", PixelChunkAnchorBlock::new,
-                BlockBehaviour.Properties.of()
-                        .strength(3.5f, 18.0f)
-                        .sound(SoundType.AMETHYST)
-                        .lightLevel(s -> 9));
-
         for (BackpackTier t : BackpackTier.values()) {
             Item.Properties p = new Item.Properties().stacksTo(1)
                     .component(DataComponents.CONTAINER, ItemContainerContents.EMPTY)
@@ -175,9 +167,6 @@ public final class ModRegistry {
         PIXEL_GRAVESTONE_ITEM = item("pixel_gravestone",
                 props -> new BlockItem(PIXEL_GRAVESTONE_BLOCK, props),
                 new Item.Properties().rarity(Rarity.RARE));
-        PIXEL_CHUNK_ANCHOR_ITEM = item("pixel_chunk_anchor",
-                props -> new BlockItem(PIXEL_CHUNK_ANCHOR_BLOCK, props),
-                new Item.Properties().rarity(Rarity.EPIC));
         PIXEL_VILLAGER_ORB = item("pixel_villager_orb", PixelVillagerOrbItem::new,
                 new Item.Properties().stacksTo(1).rarity(Rarity.RARE));
         PIXEL_PADLOCK = item("pixel_padlock", PixelPadlockItem::new,

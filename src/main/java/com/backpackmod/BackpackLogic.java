@@ -144,7 +144,19 @@ public final class BackpackLogic {
 
         int radius = ModConfig.get().magnetRadius;
         double maxDistSq = (double) radius * radius;
-        List<ItemEntity> items = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(radius),
+        var searchBox = p.getBoundingBox().inflate(radius);
+
+        // Pull nearby XP orbs straight into the player so XP never gets stuck behind slabs/blocks!
+        List<net.minecraft.world.entity.ExperienceOrb> xpOrbs = p.level().getEntitiesOfClass(
+                net.minecraft.world.entity.ExperienceOrb.class, searchBox,
+                orb -> orb.isAlive() && orb.distanceToSqr(p) <= maxDistSq);
+        for (var orb : xpOrbs) {
+            p.takeXpDelay = 0;
+            orb.setPos(p.getX(), p.getY() + 0.5, p.getZ());
+            orb.playerTouch(p);
+        }
+
+        List<ItemEntity> items = p.level().getEntitiesOfClass(ItemEntity.class, searchBox,
                 ie -> ie.isAlive() && !ie.hasPickUpDelay() && ie.distanceToSqr(p) <= maxDistSq
                         && !(ie.getItem().getItem() instanceof BackpackItem));
         if (items.isEmpty()) return;

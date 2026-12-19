@@ -518,17 +518,13 @@ public class PixelHubScreen extends Screen {
         PixelUiTheme.drawCard(g, x + 12, y + 190, PANEL_W - 24, 66, PixelUiTheme.COL_CARD, PixelUiTheme.COL_GOLD_DIM);
         g.text(this.font, Component.translatable("gui.backpackmod.set_summary_title"), x + 22, y + 198, PixelUiTheme.COL_TEXT_GOLD, true);
 
-        g.item(new ItemStack(ModRegistry.PIXEL_GRAVESTONE_ITEM), x + 20, y + 216);
+        g.item(new ItemStack(ModRegistry.PIXEL_GRAVESTONE_ITEM), x + 22, y + 216);
         g.text(this.font, Component.translatable("gui.backpackmod.set_stat_graves", data.activeGravesCount()),
-                x + 40, y + 220, PixelUiTheme.COL_TEXT_PRIMARY, false);
+                x + 42, y + 220, PixelUiTheme.COL_TEXT_PRIMARY, false);
 
-        g.item(new ItemStack(ModRegistry.PIXEL_CHUNK_ANCHOR_ITEM), x + 145, y + 216);
-        g.text(this.font, Component.translatable("gui.backpackmod.set_stat_anchors", data.usedChunkAnchors(), data.maxChunkAnchors()),
-                x + 165, y + 220, PixelUiTheme.COL_TEXT_CYAN, false);
-
-        g.item(new ItemStack(ModRegistry.PIXEL_PADLOCK), x + 275, y + 216);
+        g.item(new ItemStack(ModRegistry.PIXEL_PADLOCK), x + 195, y + 216);
         g.text(this.font, Component.translatable("gui.backpackmod.set_stat_locks", data.ownedPadlocksCount()),
-                x + 295, y + 220, PixelUiTheme.COL_TEXT_GOLD, false);
+                x + 215, y + 220, PixelUiTheme.COL_TEXT_GOLD, false);
 
         g.text(this.font, Component.translatable("gui.backpackmod.set_hotkey_hint"),
                 x + 22, y + 240, PixelUiTheme.COL_TEXT_MUTED, false);

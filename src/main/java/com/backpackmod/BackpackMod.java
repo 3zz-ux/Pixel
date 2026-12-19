@@ -65,6 +65,9 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(PixelAdminPayloads.AdminActionPayload.TYPE, PixelAdminPayloads.AdminActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.SyncHudStatePayload.TYPE, PixelHudPayloads.SyncHudStatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.PixelToastPayload.TYPE, PixelHudPayloads.PixelToastPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelMapPayloads.SyncTerritoriesPayload.TYPE, PixelMapPayloads.SyncTerritoriesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelMapPayloads.SyncGravesPayload.TYPE, PixelMapPayloads.SyncGravesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(PixelMapPayloads.SyncClanRadarPayload.TYPE, PixelMapPayloads.SyncClanRadarPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(VillagerRefreshPayload.TYPE, VillagerRefreshPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
@@ -101,7 +104,6 @@ public class BackpackMod implements ModInitializer {
             PixelSocialManager.loadForServer(server);
             GravestoneManager.loadForServer(server);
             PadlockManager.loadForServer(server);
-            ChunkAnchorManager.loadForServer(server);
             ProtectedStructureManager.loadForServer(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -113,7 +115,7 @@ public class BackpackMod implements ModInitializer {
             PadlockManager.save();
             ProtectedStructureManager.save();
             PixelSocialManager.shutdown(server);
-            ChunkAnchorManager.shutdown(server);
+            PixelMapSyncManager.clearAll();
             SitHandler.cleanupAll(server);
             TradeManager.clearAll();
         });
@@ -124,6 +126,7 @@ public class BackpackMod implements ModInitializer {
             PixelShopManager.notifyPendingOnJoin(handler.player);
             PixelSocialManager.onPlayerJoin(handler.player);
             PixelHudSyncManager.syncForPlayer(handler.player);
+            PixelMapSyncManager.syncAllForPlayer(handler.player);
         });
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -136,6 +139,7 @@ public class BackpackMod implements ModInitializer {
             PixelShopManager.clearPlayerState(uuid);
             ClaimManager.clearPlayerState(uuid);
             ProtectedStructureManager.clearPlayerState(uuid);
+            PixelMapSyncManager.clearPlayerState(uuid);
             PixelFlattenerItem.clearPlayerState(uuid);
             TradeManager.cancelForPlayer(sp);
             SitHandler.cleanupPlayer(sp);
@@ -295,13 +299,24 @@ public class BackpackMod implements ModInitializer {
             ProtectedStructureManager.tick(server);
             PixelDpsDummyManager.tick(server);
             GravestoneManager.tick(server);
-            ChunkAnchorManager.tick(server);
             PixelSocialManager.tick(server);
             PixelHudSyncManager.tick(server);
+            PixelMapSyncManager.tick(server);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 BackpackLogic.tickAutoRefill(p);
                 BackpackLogic.tickMagnet(p); // every tick so drops never slip past magnet!
-                if (t % 4 == 0) BackpackLogic.tickFeed(p);
+                if (t % 4 == 0) {
+                    BackpackLogic.tickFeed(p);
+                    if (p.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu) {
+                        var orbs = p.level().getEntitiesOfClass(ExperienceOrb.class,
+                                p.getBoundingBox().inflate(6.0), ExperienceOrb::isAlive);
+                        for (ExperienceOrb orb : orbs) {
+                            p.takeXpDelay = 0;
+                            orb.setPos(p.getX(), p.getY() + 0.5, p.getZ());
+                            orb.playerTouch(p);
+                        }
+                    }
+                }
                 if (t % 10 == 0) BackpackLogic.tickAutoCompact(p);
             }
         });
@@ -333,7 +348,6 @@ public class BackpackMod implements ModInitializer {
             out.accept(ModRegistry.PIXEL_LAND_CLAIM);
             out.accept(ModRegistry.PIXEL_PADLOCK);
             out.accept(ModRegistry.PIXEL_VILLAGER_ORB);
-            out.accept(ModRegistry.PIXEL_CHUNK_ANCHOR_ITEM);
             out.accept(ModRegistry.PIXEL_TITLE_TICKET);
             out.accept(ModRegistry.GOLD_COIN);
             out.accept(ModRegistry.PIXEL_SHOP);

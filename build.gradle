@@ -10,6 +10,11 @@ base { archivesName = project.archives_base_name }
 
 repositories {
     maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
     mavenCentral()
 }
 
@@ -18,6 +23,8 @@ dependencies {
     // no mappings line: official Mojang names, no remapping
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    compileOnly "maven.modrinth:xaeros-minimap:fabric-26.2-26.6.3"
+    compileOnly "maven.modrinth:xaeros-world-map:fabric-26.2-1.47.3"
 }
 
 processResources {

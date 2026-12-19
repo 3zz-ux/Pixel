@@ -31,18 +31,18 @@ public abstract class MerchantScreenMixin extends AbstractContainerScreen<Mercha
 
     @Inject(method = "init", at = @At("TAIL"))
     private void backpackmod$addRefreshTradesButton(CallbackInfo ci) {
-        // Place neatly in the top-right corner of the Merchant panel (no overlap with title, XP bar, or slots!)
-        int bx = this.leftPos + this.imageWidth - 58;
-        int by = this.topPos + 3;
+        // Place cleanly on the left, directly above the Trades column (full 102x20 button, zero overlap!)
+        int bx = this.leftPos + 4;
+        int by = Math.max(2, this.topPos - 22);
         Button refreshBtn = Button.builder(
                         Component.translatable("gui.backpackmod.villager_refresh_btn")
-                                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+                                .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD),
                         btn -> {
                             this.shopItem = 0;
                             this.scrollOff = 0;
                             ClientPlayNetworking.send(new VillagerRefreshPayload());
                         })
-                .bounds(bx, by, 54, 14)
+                .bounds(bx, by, 102, 20)
                 .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.villager_refresh_tip")))
                 .build();
         this.addRenderableWidget(refreshBtn);

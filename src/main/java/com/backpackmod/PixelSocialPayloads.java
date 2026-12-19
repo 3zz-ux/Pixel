@@ -56,8 +56,6 @@ public final class PixelSocialPayloads {
             boolean currentlyAfk,
             boolean smartMobGriefControl,
             int activeGravesCount,
-            int usedChunkAnchors,
-            int maxChunkAnchors,
             int ownedPadlocksCount,
             // Title
             String customTitle,
@@ -96,8 +94,6 @@ public final class PixelSocialPayloads {
                     buf.writeBoolean(p.currentlyAfk);
                     buf.writeBoolean(p.smartMobGriefControl);
                     buf.writeVarInt(p.activeGravesCount);
-                    buf.writeVarInt(p.usedChunkAnchors);
-                    buf.writeVarInt(p.maxChunkAnchors);
                     buf.writeVarInt(p.ownedPadlocksCount);
 
                     buf.writeUtf(p.customTitle, 32);
@@ -147,8 +143,6 @@ public final class PixelSocialPayloads {
                     boolean currentlyAfk = buf.readBoolean();
                     boolean smartMobGriefControl = buf.readBoolean();
                     int activeGravesCount = buf.readVarInt();
-                    int usedChunkAnchors = buf.readVarInt();
-                    int maxChunkAnchors = buf.readVarInt();
                     int ownedPadlocksCount = buf.readVarInt();
 
                     String customTitle = buf.readUtf(32);
@@ -185,7 +179,7 @@ public final class PixelSocialPayloads {
                     return new SyncSocialPayload(
                             openScreen, initialTab, isAdmin, coinBalance, titleTicketCount,
                             pvpEnabled, afkShieldEnabled, currentlyAfk, smartMobGriefControl,
-                            activeGravesCount, usedChunkAnchors, maxChunkAnchors, ownedPadlocksCount,
+                            activeGravesCount, ownedPadlocksCount,
                             customTitle, titleColorRgb, titleVisible,
                             inClan, isClanLeader, clanName, clanTag, clanColorRgb, clanMembers,
                             pendingClanInviteName, pendingClanInviter,

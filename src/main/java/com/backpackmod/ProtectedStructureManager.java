@@ -21,6 +21,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -399,11 +400,31 @@ public final class ProtectedStructureManager {
     }
 
     /**
-     * Keeps players inside a Safe-Zone healed (Regeneration II), well-fed (no hunger loss), fire-free,
-     * and agile (gentle Speed I) — automatically paused during an active 1v1 Duel for fair combat!
+     * - Every 2 ticks: vacuums nearby ExperienceOrbs inside/around Mob Traps & Pixel Spawn directly to the player
+     *   so XP NEVER gets physically trapped behind the Mob Trap's safe 0.4375-block strike slit or market counters!
+     * - Every 20 ticks: keeps players inside a Safe-Zone healed (Regeneration II), well-fed (no hunger loss),
+     *   fire-free, and agile (gentle Speed I) — paused during an active 1v1 Duel!
      */
     public static void tick(MinecraftServer server) {
-        if (BOXES.isEmpty() || server.getTickCount() % 20 != 0) return;
+        if (BOXES.isEmpty()) return;
+        int tc = server.getTickCount();
+
+        // Fast XP Orb Vacuum for Mob Traps & Pixel Spawn (runs every 2 ticks!)
+        if (tc % 2 == 0) {
+            for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+                if (sp.isSpectator() || !sp.isAlive()) continue;
+                if (!isProtected(sp.level(), sp.blockPosition())) continue;
+                AABB xpBox = sp.getBoundingBox().inflate(9.0, 6.0, 9.0);
+                List<ExperienceOrb> orbs = sp.level().getEntitiesOfClass(ExperienceOrb.class, xpBox, ExperienceOrb::isAlive);
+                for (ExperienceOrb orb : orbs) {
+                    sp.takeXpDelay = 0;
+                    orb.setPos(sp.getX(), sp.getY() + 0.5, sp.getZ());
+                    orb.playerTouch(sp);
+                }
+            }
+        }
+
+        if (tc % 20 != 0) return;
         for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
             if (sp.isSpectator() || !sp.isAlive()) continue;
             if (!isInSafeZone(sp.level(), sp.blockPosition())) continue;
@@ -418,9 +439,9 @@ public final class ProtectedStructureManager {
             if (sp.isOnFire()) {
                 sp.clearFire();
             }
-            // Smooth Regeneration II + gentle Speed I while relaxing in Pixel Spawn Safe-Zone
+            // Smooth Regeneration II (healing) + Saturation I (no hunger) while in Pixel Spawn Safe-Zone (no Speed!)
             sp.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 1, true, false, true));
-            sp.addEffect(new MobEffectInstance(MobEffects.SPEED, 60, 0, true, false, true));
+            sp.addEffect(new MobEffectInstance(MobEffects.SATURATION, 60, 0, true, false, true));
         }
     }
 
@@ -431,6 +452,14 @@ public final class ProtectedStructureManager {
         if (prev != null && now - prev < 1500L) return;
         LAST_DENY_MSG_MS.put(sp.getUUID(), now);
         sp.sendOverlayMessage(Component.translatable("message.backpackmod.protected_structure_no_break"));
+    }
+
+    public static synchronized List<ProtectedBox> getSafeZonesSnapshot() {
+        List<ProtectedBox> out = new ArrayList<>();
+        for (ProtectedBox b : BOXES) {
+            if (b != null && b.safeZone) out.add(b);
+        }
+        return out;
     }
 
     private ProtectedStructureManager() {}

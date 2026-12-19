@@ -846,5 +846,9 @@ public final class ClaimManager {
         }
     }
 
+    public static synchronized List<ClaimProfile> getAllProfilesSnapshot() {
+        return new ArrayList<>(PROFILES.values());
+    }
+
     private ClaimManager() {}
 }

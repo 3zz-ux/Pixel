@@ -42,7 +42,6 @@ public final class ModConfig {
     public int claimUpgradeNoMobCost = 25;
     public boolean smartMobGriefControl = true;
     public int afkTimeoutSeconds = 180;
-    public int maxChunkAnchorsPerPlayer = 2;
     public boolean gravestoneEnabled = true;
     public int maxStackSize = 64000;
     public boolean unlimitedVillagerTrades = true;
@@ -119,7 +118,6 @@ public final class ModConfig {
         claimUpgradeHealingCost = clamp(claimUpgradeHealingCost, 0, 1000);
         claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 1000);
         afkTimeoutSeconds = clamp(afkTimeoutSeconds, 30, 1800);
-        maxChunkAnchorsPerPlayer = clamp(maxChunkAnchorsPerPlayer, 1, 16);
         maxStackSize = clamp(maxStackSize, 64, 64000);
     }
 
@@ -147,7 +145,6 @@ public final class ModConfig {
                 "claimUpgradeNoMobCost",
                 "smartMobGriefControl",
                 "afkTimeoutSeconds",
-                "maxChunkAnchorsPerPlayer",
                 "gravestoneEnabled",
                 "maxStackSize",
                 "unlimitedVillagerTrades",
@@ -179,7 +176,6 @@ public final class ModConfig {
         map.put("claimUpgradeNoMobCost", claimUpgradeNoMobCost);
         map.put("smartMobGriefControl", smartMobGriefControl);
         map.put("afkTimeoutSeconds", afkTimeoutSeconds);
-        map.put("maxChunkAnchorsPerPlayer", maxChunkAnchorsPerPlayer);
         map.put("gravestoneEnabled", gravestoneEnabled);
         map.put("maxStackSize", maxStackSize);
         map.put("unlimitedVillagerTrades", unlimitedVillagerTrades);
@@ -216,7 +212,6 @@ public final class ModConfig {
                 case "claimupgradenomobcost" -> claimUpgradeNoMobCost = Integer.parseInt(v);
                 case "smartmobgriefcontrol" -> smartMobGriefControl = parseBoolStrict(v);
                 case "afktimeoutseconds" -> afkTimeoutSeconds = Integer.parseInt(v);
-                case "maxchunkanchorsperplayer" -> maxChunkAnchorsPerPlayer = Integer.parseInt(v);
                 case "gravestoneenabled" -> gravestoneEnabled = parseBoolStrict(v);
                 case "maxstacksize" -> maxStackSize = Integer.parseInt(v);
                 case "unlimitedvillagertrades" -> unlimitedVillagerTrades = parseBoolStrict(v);

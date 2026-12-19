@@ -241,10 +241,6 @@ public final class PixelWorkbenchRecipes {
                 IngredientReq.of(Items.ENDER_PEARL, 2), IngredientReq.of(Items.GOLD_INGOT, 8),
                 IngredientReq.of(Items.DIAMOND, 4), IngredientReq.of(ModRegistry.GOLD_COIN, 2)));
 
-        list.add(standard("pixel_chunk_anchor", CAT_UTILITIES, ModRegistry.PIXEL_CHUNK_ANCHOR_ITEM, 1, "gui.backpackmod.wb_sub_chunk_anchor",
-                IngredientReq.of(Items.OBSIDIAN, 16), IngredientReq.of(Items.REDSTONE, 16),
-                IngredientReq.of(Items.ENDER_EYE, 2), IngredientReq.of(ModRegistry.GOLD_COIN, 4)));
-
         list.add(standard("pixel_padlock", CAT_UTILITIES, ModRegistry.PIXEL_PADLOCK, 1, "gui.backpackmod.wb_sub_padlock",
                 IngredientReq.of(Items.IRON_INGOT, 8), IngredientReq.of(Items.GOLD_INGOT, 2)));
 

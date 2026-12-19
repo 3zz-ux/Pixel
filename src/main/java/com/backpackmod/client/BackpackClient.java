@@ -8,11 +8,13 @@ import com.backpackmod.OpenBackpackPayload;
 import com.backpackmod.PadlockPayloads;
 import com.backpackmod.PixelAdminPayloads;
 import com.backpackmod.PixelHudPayloads;
+import com.backpackmod.PixelMapPayloads;
 import com.backpackmod.PixelSocialPayloads;
 import com.backpackmod.ShopPayloads;
 import com.backpackmod.TradePayloads;
 import com.backpackmod.WaystonePayloads;
 import com.backpackmod.WorkbenchPayloads;
+import com.backpackmod.client.xaero.PixelXaeroCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -148,11 +150,21 @@ public class BackpackClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(PixelHudPayloads.PixelToastPayload.TYPE, (payload, ctx) ->
                 ctx.client().execute(() -> PixelToastManager.pushFromPayload(payload)));
 
+        ClientPlayNetworking.registerGlobalReceiver(PixelMapPayloads.SyncTerritoriesPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> PixelClientMapData.applyTerritories(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(PixelMapPayloads.SyncGravesPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> PixelClientMapData.applyGraves(payload)));
+
+        ClientPlayNetworking.registerGlobalReceiver(PixelMapPayloads.SyncClanRadarPayload.TYPE, (payload, ctx) ->
+                ctx.client().execute(() -> PixelClientMapData.applyClanRadar(payload)));
+
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             PixelHudState.clear();
             PixelLootFeed.clear();
             PixelToastManager.clear();
             PixelOverheadHealthRenderer.clear();
+            PixelClientMapData.clear();
         });
 
         KeyMapping.Category pixelCategory = KeyMapping.Category.register(BackpackMod.id("main"));
@@ -165,6 +177,7 @@ public class BackpackClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             PixelLootFeed.onClientTick(mc);
+            PixelXaeroCompat.onClientTick(mc);
 
             while (openKey.consumeClick()) {
                 if (mc.player != null) ClientPlayNetworking.send(new OpenBackpackPayload());
@@ -213,5 +226,6 @@ public class BackpackClient implements ClientModInitializer {
         HammerOutlineRenderer.register();
         PixelOverheadHealthRenderer.register();
         PixelHudOverlay.register();
+        PixelXaeroCompat.init();
     }
 }

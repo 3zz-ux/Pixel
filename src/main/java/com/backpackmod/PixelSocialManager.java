@@ -175,7 +175,6 @@ public final class PixelSocialManager {
         ClanManager.updateMemberName(sp);
         markActivity(sp);
         refreshPlayerName(sp);
-        ChunkAnchorManager.reconcileForcedChunks(sp.level().getServer());
     }
 
     public static void onPlayerDisconnect(ServerPlayer sp) {
@@ -191,7 +190,6 @@ public final class PixelSocialManager {
             UUID winnerUuid = duel.other(u);
             finishDuel(sp.level().getServer(), duel, winnerUuid);
         }
-        ChunkAnchorManager.reconcileForcedChunks(sp.level().getServer());
     }
 
     public static void shutdown(MinecraftServer server) {
@@ -822,8 +820,6 @@ public final class PixelSocialManager {
                 isAfk(sp.getUUID()),
                 ModConfig.get().smartMobGriefControl,
                 GravestoneManager.getForOwner(uuid).size(),
-                ChunkAnchorManager.countForOwner(uuid),
-                ModConfig.get().maxChunkAnchorsPerPlayer,
                 PadlockManager.countLocksForOwner(uuid),
                 pref.customTitle,
                 pref.titleColorRgb,

@@ -220,7 +220,6 @@ public final class ClanManager {
         save();
 
         PixelSocialManager.refreshPlayerName(sp);
-        ChunkAnchorManager.reconcileForcedChunks(sp.level().getServer());
         broadcastToClan(sp.level().getServer(), c,
                 Component.translatable("message.backpackmod.clan_joined", sp.getName().getString(), c.name)
                         .withStyle(ChatFormatting.GREEN));
@@ -263,7 +262,6 @@ public final class ClanManager {
                     Component.translatable("message.backpackmod.clan_member_left", sp.getName().getString())
                             .withStyle(ChatFormatting.YELLOW));
         }
-        ChunkAnchorManager.reconcileForcedChunks(server);
         return true;
     }
 
@@ -286,7 +284,6 @@ public final class ClanManager {
         }
         leader.sendOverlayMessage(Component.translatable("message.backpackmod.clan_kicked_ok", removedName)
                 .withStyle(ChatFormatting.YELLOW));
-        ChunkAnchorManager.reconcileForcedChunks(server);
         return true;
     }
 

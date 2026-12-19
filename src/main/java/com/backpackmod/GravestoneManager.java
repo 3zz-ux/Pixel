@@ -208,6 +208,7 @@ public final class GravestoneManager {
         level.setBlockAndUpdate(target, ModRegistry.PIXEL_GRAVESTONE_BLOCK.defaultBlockState());
         GRAVES_BY_POS.put(entry.posKey(), entry);
         save();
+        PixelMapSyncManager.syncGravesForPlayer(sp, true);
 
         sp.sendSystemMessage(Component.translatable("message.backpackmod.grave_created",
                 target.getX(), target.getY(), target.getZ(), saved.size()).withStyle(ChatFormatting.AQUA));
@@ -216,6 +217,7 @@ public final class GravestoneManager {
     /** Notifies player upon respawn that glowing guide lines are actively leading to their gravestone. */
     public static void notifyTrailOnRespawn(ServerPlayer sp) {
         if (sp == null) return;
+        PixelMapSyncManager.syncGravesForPlayer(sp, true);
         if (!getForOwner(sp.getStringUUID()).isEmpty()) {
             sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_trail_hint")
                     .withStyle(ChatFormatting.AQUA));
@@ -271,6 +273,14 @@ public final class GravestoneManager {
         sp.sendOverlayMessage(Component.translatable("message.backpackmod.grave_claimed_xp", g.items.size(), g.storedXp)
                 .withStyle(ChatFormatting.GREEN));
         save();
+        PixelMapSyncManager.syncGravesForPlayer(sp, true);
+        if (g.ownerUuid != null && !g.ownerUuid.equals(sp.getStringUUID()) && sp.level().getServer() != null) {
+            try {
+                ServerPlayer owner = sp.level().getServer().getPlayerList().getPlayer(UUID.fromString(g.ownerUuid));
+                if (owner != null) PixelMapSyncManager.syncGravesForPlayer(owner, true);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
     }
 
     /**

@@ -9,17 +9,26 @@ import com.backpackmod.PixelHudPayloads;
 import com.backpackmod.PixelShopCatalog;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
@@ -59,6 +68,7 @@ public final class PixelHudOverlay {
     private static final Identifier TEX_EMPTY_SHIELD = BackpackMod.id("textures/gui/hud_empty_shield.png");
 
     private static HudMode mode = HudMode.FULL;
+    private static int lastTopCardWidth = 180;
 
     public static HudMode getMode() {
         return mode;
@@ -149,14 +159,17 @@ public final class PixelHudOverlay {
                     realClockStr, fpsStr, fpsCol, pingMs, inGameDay, coinText, nvOn);
         }
 
+        // 1b. Render Active Status Effects cleanly integrated beneath the Top-Right card
+        int effectsBottomY = renderStatusEffectsStrip(g, mc, font, topCardBottomY + 4, lastTopCardWidth);
+
         // 2. Render Top-Center Jade-style Target HUD (Blocks / Crops / Padlocks / Entities / Players)
         PixelTargetHud.render(g, mc, font);
 
         // 3. Render Bottom-Left Live Loot Pickup Feed
         PixelLootFeed.render(g, font);
 
-        // 4. Render Sliding Pixel Toast Notifications cleanly below the Top-Right card
-        PixelToastManager.render(g, font, topCardBottomY + 6);
+        // 4. Render Sliding Pixel Toast Notifications cleanly below the Top-Right card & Status Effects
+        PixelToastManager.render(g, font, effectsBottomY + 6);
 
         // 5. Render Bottom-Right Floating Armor & Tools HUD (transparent, no box)
         renderBottomRightGearHud(g, mc, font);
@@ -233,6 +246,7 @@ public final class PixelHudOverlay {
         }
 
         int boxW = Math.max(Math.max(row1W, row2W), Math.max(row3W, row4W)) + 16;
+        lastTopCardWidth = boxW;
         int boxH = showTerr ? 67 : 51;
         int x = computeHudX(g.guiWidth(), boxW);
         int y = 6;
@@ -328,6 +342,7 @@ public final class PixelHudOverlay {
                 + (nvOn ? font.width(" NV") : 0)
                 + 14;
         int h = 19;
+        lastTopCardWidth = w;
         int x = computeHudX(g.guiWidth(), w);
         int y = 6;
 
@@ -373,6 +388,133 @@ public final class PixelHudOverlay {
         if (pingMs <= 80) return 0xFF69F0AE;
         if (pingMs <= 160) return 0xFFFFD54F;
         return 0xFFFF6E6E;
+    }
+
+    private record EffectChip(MobEffectInstance inst, String roman, String timeStr, int width) {}
+
+    /**
+     * Renders active status effects as sleek dark-glass chips matching the Pixel HUD theme,
+     * right-aligned directly below the Top-Right HUD card with automatic multi-row wrapping.
+     */
+    private static int renderStatusEffectsStrip(GuiGraphicsExtractor g, Minecraft mc, Font font,
+                                                int startY, int maxRowWidth) {
+        Collection<MobEffectInstance> raw = mc.player.getActiveEffects();
+        if (raw.isEmpty()) return startY - 4;
+
+        List<MobEffectInstance> visible = new ArrayList<>();
+        for (MobEffectInstance inst : raw) {
+            if (inst != null && inst.showIcon()) {
+                visible.add(inst);
+            }
+        }
+        if (visible.isEmpty()) return startY - 4;
+
+        // Beneficial effects first, then deterministic by description id so chips stay calm & ordered
+        visible.sort(Comparator
+                .comparing((MobEffectInstance e) -> !e.getEffect().value().isBeneficial())
+                .thenComparing(e -> e.getEffect().value().getDescriptionId()));
+
+        List<EffectChip> chips = new ArrayList<>(visible.size());
+        for (MobEffectInstance inst : visible) {
+            String roman = formatAmplifier(inst.getAmplifier());
+            String timeStr = inst.isInfiniteDuration() ? "∞" : formatEffectDuration(inst.getDuration());
+            int w = 5 + 14 + 3 + (roman.isEmpty() ? 0 : font.width(roman) + 3) + font.width(timeStr) + 5;
+            chips.add(new EffectChip(inst, roman, timeStr, Math.max(44, w)));
+        }
+
+        int rightEdge = g.guiWidth() - 6;
+        int wrapLimit = Math.max(maxRowWidth, 184);
+        int chipH = 19;
+        int gapX = 3;
+        int gapY = 3;
+
+        List<List<EffectChip>> rows = new ArrayList<>();
+        List<EffectChip> curRow = new ArrayList<>();
+        int curW = 0;
+        for (EffectChip chip : chips) {
+            int addW = curRow.isEmpty() ? chip.width() : (gapX + chip.width());
+            if (!curRow.isEmpty() && curW + addW > wrapLimit) {
+                rows.add(curRow);
+                curRow = new ArrayList<>();
+                curW = 0;
+            }
+            curRow.add(chip);
+            curW += curRow.size() == 1 ? chip.width() : (gapX + chip.width());
+        }
+        if (!curRow.isEmpty()) rows.add(curRow);
+
+        int cy = startY;
+        for (List<EffectChip> row : rows) {
+            int rowW = 0;
+            for (int i = 0; i < row.size(); i++) {
+                rowW += row.get(i).width();
+                if (i > 0) rowW += gapX;
+            }
+            int cx = Math.max(6, rightEdge - rowW);
+            for (EffectChip chip : row) {
+                drawEffectChip(g, font, chip, cx, cy, chipH);
+                cx += chip.width() + gapX;
+            }
+            cy += chipH + gapY;
+        }
+        return cy - gapY;
+    }
+
+    private static void drawEffectChip(GuiGraphicsExtractor g, Font font, EffectChip chip,
+                                       int cx, int cy, int chipH) {
+        MobEffectInstance inst = chip.inst();
+        Holder<MobEffect> holder = inst.getEffect();
+        MobEffect effect = holder.value();
+        boolean beneficial = effect.isBeneficial();
+        int accentCol = 0xFF000000 | (effect.getColor() & 0xFFFFFF);
+        int borderCol = beneficial ? COL_BORDER : 0xFF8C323B;
+
+        int cw = chip.width();
+        // Matching dark-glass body + crisp 1px border + 2px left effect color bar
+        g.fill(cx, cy, cx + cw, cy + chipH, COL_BG);
+        g.fill(cx, cy, cx + cw, cy + 1, borderCol);
+        g.fill(cx, cy + chipH - 1, cx + cw, cy + chipH, borderCol);
+        g.fill(cx + cw - 1, cy + 1, cx + cw, cy + chipH - 1, borderCol);
+        g.fill(cx, cy, cx + 2, cy + chipH, accentCol);
+
+        // Smooth pulse ONLY for non-ambient potions about to expire (<= 5s); Spawn ambient buffs stay rock steady!
+        boolean expiringSoon = !inst.isAmbient() && !inst.isInfiniteDuration() && inst.getDuration() <= 100;
+        int iconArgb = 0xFFFFFFFF;
+        if (expiringSoon) {
+            float pulse = 0.55f + 0.45f * Mth.sin((System.currentTimeMillis() % 1000L) / 1000.0f * Mth.TWO_PI);
+            int alpha = Mth.clamp((int) (pulse * 255f), 90, 255);
+            iconArgb = (alpha << 24) | 0xFFFFFF;
+        }
+
+        Identifier sprite = Hud.getMobEffectSprite(holder);
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, cx + 5, cy + 2, 14, 14, iconArgb);
+
+        int tx = cx + 22;
+        int ty = cy + 6;
+        if (!chip.roman().isEmpty()) {
+            g.text(font, chip.roman(), tx, ty, 0xFFFFD54F, true);
+            tx += font.width(chip.roman()) + 3;
+        }
+        int timeCol = expiringSoon ? 0xFFFF8A80 : 0xFFE2E8F0;
+        g.text(font, chip.timeStr(), tx, ty, timeCol, true);
+    }
+
+    public static String formatAmplifier(int amplifier) {
+        if (amplifier <= 0) return "";
+        return switch (amplifier) {
+            case 1 -> "II";
+            case 2 -> "III";
+            case 3 -> "IV";
+            case 4 -> "V";
+            default -> String.valueOf(amplifier + 1);
+        };
+    }
+
+    public static String formatEffectDuration(int ticks) {
+        int totalSec = Math.max(0, (ticks + 19) / 20);
+        int mins = totalSec / 60;
+        int secs = totalSec % 60;
+        return mins + ":" + (secs < 10 ? "0" + secs : String.valueOf(secs));
     }
 
     private static void renderBottomRightGearHud(GuiGraphicsExtractor g, Minecraft mc, Font font) {
