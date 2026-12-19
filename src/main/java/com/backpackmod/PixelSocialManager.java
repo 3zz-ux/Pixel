@@ -73,10 +73,12 @@ public final class PixelSocialManager {
         public Map<String, PlayerPrefs> players = new LinkedHashMap<>();
     }
 
+    private record ReturnPoint(String dimId, double x, double y, double z, float yRot, float xRot) {}
     private record TpaRequest(UUID requesterUuid, String requesterName, long expiresAtMs) {}
     private record DuelRequest(UUID challengerUuid, String challengerName, int prizeCoins, long expiresAtMs) {}
     private record ActiveDuel(UUID challengerUuid, String challengerName, UUID opponentUuid, String opponentName,
-                              int escrowedPrizeCoins, long endsAtMs) {
+                              int escrowedPrizeCoins, long fightStartsAtMs, long endsAtMs,
+                              ReturnPoint challengerReturn, ReturnPoint opponentReturn, boolean inSpawnArena) {
         boolean involves(UUID u) { return challengerUuid.equals(u) || opponentUuid.equals(u); }
         UUID other(UUID u) { return challengerUuid.equals(u) ? opponentUuid : challengerUuid; }
     }
@@ -224,8 +226,11 @@ public final class PixelSocialManager {
         ActiveDuel vDuel = ACTIVE_DUELS.get(vUuid);
         ActiveDuel aDuel = attacker != null ? ACTIVE_DUELS.get(attacker.getUUID()) : null;
         if (vDuel != null || aDuel != null) {
+            ActiveDuel active = vDuel != null ? vDuel : aDuel;
+            if (System.currentTimeMillis() < active.fightStartsAtMs()) {
+                return false; // Hold damage cleanly during 3..2..1 arena countdown!
+            }
             if (attacker == null) {
-                // Allow normal environmental/mob damage unless AFK, or keep duel focused on 1v1
                 return true;
             }
             if (vDuel != null && vDuel == aDuel && !vUuid.equals(attacker.getUUID())) {
@@ -311,18 +316,47 @@ public final class PixelSocialManager {
         int t = server.getTickCount();
         long now = System.currentTimeMillis();
 
-        // Check active duel timeouts every second
+        // Check active duel countdowns & timeouts every second
         if (t % 20 == 0 && !ACTIVE_DUELS.isEmpty()) {
             Set<ActiveDuel> unique = new HashSet<>(ACTIVE_DUELS.values());
             for (ActiveDuel d : unique) {
+                ServerPlayer ch = server.getPlayerList().getPlayer(d.challengerUuid());
+                ServerPlayer op = server.getPlayerList().getPlayer(d.opponentUuid());
+                long untilStart = d.fightStartsAtMs() - now;
+                if (untilStart > 0) {
+                    int sec = (int) Math.ceil(untilStart / 1000.0);
+                    Component cd = Component.translatable("message.backpackmod.duel_countdown", sec)
+                            .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+                    if (ch != null) {
+                        ch.sendOverlayMessage(cd);
+                        ch.level().playSound(null, ch.blockPosition(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.PLAYERS, 0.8f, 1.3f);
+                    }
+                    if (op != null) {
+                        op.sendOverlayMessage(cd);
+                        op.level().playSound(null, op.blockPosition(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.PLAYERS, 0.8f, 1.3f);
+                    }
+                } else if (untilStart > -1000L) {
+                    Component go = Component.translatable("message.backpackmod.duel_fight_go")
+                            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD);
+                    if (ch != null) {
+                        ch.sendOverlayMessage(go);
+                        ch.level().playSound(null, ch.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.25f);
+                    }
+                    if (op != null) {
+                        op.sendOverlayMessage(go);
+                        op.level().playSound(null, op.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.25f);
+                    }
+                }
                 if (now >= d.endsAtMs()) {
-                    // Timeout draw -> refund challenger cleanly
+                    // Timeout draw -> refund challenger & return both players cleanly
                     ACTIVE_DUELS.remove(d.challengerUuid());
                     ACTIVE_DUELS.remove(d.opponentUuid());
-                    ServerPlayer ch = server.getPlayerList().getPlayer(d.challengerUuid());
-                    ServerPlayer op = server.getPlayerList().getPlayer(d.opponentUuid());
                     if (ch != null && d.escrowedPrizeCoins() > 0) {
                         PixelShopCatalog.giveOrDrop(ch, ModRegistry.GOLD_COIN, d.escrowedPrizeCoins());
+                    }
+                    if (d.inSpawnArena()) {
+                        teleportBack(server, ch, d.challengerReturn());
+                        teleportBack(server, op, d.opponentReturn());
                     }
                     Component msg = Component.translatable("message.backpackmod.duel_timeout", d.challengerName(), d.opponentName())
                             .withStyle(ChatFormatting.YELLOW);
@@ -512,18 +546,46 @@ public final class PixelSocialManager {
             escrowed = req.prizeCoins();
         }
 
-        // Clear AFK and restore full health/food for a fair 1v1
+        // Clear AFK, remove Spawn ambient buffs, and restore full health/food for a fair 1v1
         markActivity(challenger);
         markActivity(target);
+        challenger.removeAllEffects();
+        target.removeAllEffects();
+        challenger.clearFire();
+        target.clearFire();
         challenger.setHealth(challenger.getMaxHealth());
         challenger.getFoodData().setFoodLevel(20);
+        challenger.getFoodData().setSaturation(10.0f);
         target.setHealth(target.getMaxHealth());
         target.getFoodData().setFoodLevel(20);
+        target.getFoodData().setSaturation(10.0f);
 
+        // Save original locations and auto-teleport BOTH fighters into the Pixel Spawn 1v1 Duel Arena!
+        ReturnPoint chRet = captureReturn(challenger);
+        ReturnPoint opRet = captureReturn(target);
+        boolean warpedToArena = false;
+        ProtectedStructureManager.DuelArenaInfo arena = ProtectedStructureManager.getDuelArena();
+        MinecraftServer srv = target.level().getServer();
+        if (arena != null && srv != null) {
+            ServerLevel arenaLevel = findLevelById(srv, arena.dimension);
+            if (arenaLevel != null) {
+                challenger.teleportTo(arenaLevel, arena.redX + 0.5, arena.redY + 0.1, arena.redZ + 0.5,
+                        Set.of(), arena.redYaw, 0.0f, false);
+                target.teleportTo(arenaLevel, arena.blueX + 0.5, arena.blueY + 0.1, arena.blueZ + 0.5,
+                        Set.of(), arena.blueYaw, 0.0f, false);
+                arenaLevel.sendParticles(ParticleTypes.FLAME, arena.redX + 0.5, arena.redY + 1.0, arena.redZ + 0.5, 22, 0.4, 0.6, 0.4, 0.05);
+                arenaLevel.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, arena.blueX + 0.5, arena.blueY + 1.0, arena.blueZ + 0.5, 22, 0.4, 0.6, 0.4, 0.05);
+                warpedToArena = true;
+            }
+        }
+
+        long now = System.currentTimeMillis();
+        long fightStartsAt = warpedToArena ? (now + 3_200L) : now;
         ActiveDuel duel = new ActiveDuel(
                 challenger.getUUID(), challenger.getName().getString(),
                 target.getUUID(), target.getName().getString(),
-                escrowed, System.currentTimeMillis() + DUEL_MAX_DURATION_MS);
+                escrowed, fightStartsAt, now + DUEL_MAX_DURATION_MS,
+                chRet, opRet, warpedToArena);
         ACTIVE_DUELS.put(challenger.getUUID(), duel);
         ACTIVE_DUELS.put(target.getUUID(), duel);
 
@@ -532,8 +594,16 @@ public final class PixelSocialManager {
                 duel.challengerName(), duel.opponentName(), escrowed).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
         challenger.sendSystemMessage(startMsg);
         target.sendSystemMessage(startMsg);
-        challenger.level().playSound(null, challenger.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.2f);
-        target.level().playSound(null, target.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.2f);
+        if (warpedToArena) {
+            Component arenaNotice = Component.translatable("message.backpackmod.duel_arena_teleported")
+                    .withStyle(ChatFormatting.AQUA);
+            challenger.sendSystemMessage(arenaNotice);
+            target.sendSystemMessage(arenaNotice);
+            challenger.level().playSound(null, challenger.blockPosition(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.1f);
+        } else {
+            challenger.level().playSound(null, challenger.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.2f);
+            target.level().playSound(null, target.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.55f, 1.2f);
+        }
     }
 
     public static void declineDuel(ServerPlayer target) {
@@ -578,10 +648,40 @@ public final class PixelSocialManager {
             announce = Component.translatable("message.backpackmod.duel_won_friendly", winnerName, loserName)
                     .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD);
         }
+        // Return both fighters smoothly to their original locations if fought in the Spawn 1v1 Arena
+        if (duel.inSpawnArena()) {
+            ServerPlayer ch = server.getPlayerList().getPlayer(duel.challengerUuid());
+            ServerPlayer op = server.getPlayerList().getPlayer(duel.opponentUuid());
+            teleportBack(server, ch, duel.challengerReturn());
+            teleportBack(server, op, duel.opponentReturn());
+        }
+
         server.getPlayerList().broadcastSystemMessage(announce, false);
         if (loser != null) {
             loser.sendOverlayMessage(Component.translatable("message.backpackmod.duel_safe_no_loss").withStyle(ChatFormatting.GREEN));
         }
+    }
+
+    private static ReturnPoint captureReturn(ServerPlayer sp) {
+        return new ReturnPoint(
+                sp.level().dimension().identifier().toString(),
+                sp.getX(), sp.getY(), sp.getZ(), sp.getYRot(), sp.getXRot());
+    }
+
+    private static ServerLevel findLevelById(MinecraftServer server, String dimId) {
+        if (server == null || dimId == null) return null;
+        for (ServerLevel sl : server.getAllLevels()) {
+            if (sl.dimension().identifier().toString().equals(dimId)) return sl;
+        }
+        return null;
+    }
+
+    private static void teleportBack(MinecraftServer server, ServerPlayer sp, ReturnPoint ret) {
+        if (server == null || sp == null || ret == null) return;
+        ServerLevel level = findLevelById(server, ret.dimId());
+        if (level == null) return;
+        sp.teleportTo(level, ret.x(), ret.y() + 0.1, ret.z(), Set.of(), ret.yRot(), ret.xRot(), false);
+        level.sendParticles(ParticleTypes.PORTAL, ret.x(), ret.y() + 1.0, ret.z(), 18, 0.35, 0.6, 0.35, 0.08);
     }
 
     // ==================== CUSTOM PIXEL TITLES & DISPLAY NAME FORMATTING ====================

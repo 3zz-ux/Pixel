@@ -17,16 +17,22 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
@@ -176,6 +182,29 @@ public class PixelMobTrapItem extends Item {
                 .setValue(TrapDoorBlock.HALF, Half.BOTTOM)
                 .setValue(TrapDoorBlock.OPEN, false));
         p.set(-3, 1, 8, polishedDeepslate);
+
+        // Mob Trap ON/OFF Power Switch Pillar right beside the Sweep Stairs (X = 4, Z = 9)
+        // Clicking the lever toggles all 16 spawners ON/OFF instantly to eliminate server lag!
+        p.set(4, 1, 9, polishedDeepslate);
+        p.set(4, 2, 9, Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true));
+        p.set(4, 1, 8, Blocks.LEVER.defaultBlockState()
+                .setValue(LeverBlock.FACE, AttachFace.WALL)
+                .setValue(LeverBlock.FACING, Direction.NORTH)
+                .setValue(LeverBlock.POWERED, true));
+        p.set(5, 1, 8, Blocks.OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 8));
+        BlockPos signWp = p.worldPos(5, 1, 8);
+        if (p.level().getBlockEntity(signWp) instanceof SignBlockEntity sign) {
+            sign.updateText(t -> t
+                    .setColor(DyeColor.LIME)
+                    .setHasGlowingText(true)
+                    .setMessage(0, Component.literal("⚡ تحكم الموب تراب"))
+                    .setMessage(1, Component.literal("اضغط المفتاح للتشغيل"))
+                    .setMessage(2, Component.literal("أو الإطفاء لمنع اللاق"))
+                    .setMessage(3, Component.literal("16 سبونر نشط")), true);
+            sign.setWaxed(true);
+            sign.setChanged();
+            p.level().sendBlockUpdated(signWp, sign.getBlockState(), sign.getBlockState(), 3);
+        }
 
         // Exterior base perimeter torches
         p.set(-7, 1, 4, torch);
@@ -482,8 +511,10 @@ public class PixelMobTrapItem extends Item {
         }
 
         // 6. Register entire Mob Trap bounding box as 100% Unbreakable & Explosion-Proof (Creative Only can edit!)
-        // allowMobSpawns = true so its 16 spawners stay 100% active even when embedded inside Pixel Spawn Safe-Zone!
-        p.registerProtectedBounds(BOUNDS, "Pixel Mob Trap", false, true);
+        // allowMobSpawns = true so its 16 spawners stay 100% active even when embedded inside Pixel Spawn Safe-Zone,
+        // and link the ON/OFF power lever + lamp so any player can pause/resume all 16 spawners cleanly!
+        String boxId = p.registerProtectedBounds(BOUNDS, "Pixel Mob Trap", false, true);
+        ProtectedStructureManager.registerMobTrapSwitch(boxId, p.worldPos(4, 1, 8), p.worldPos(4, 2, 9));
     }
 
     private static void placeSpawner(StructureBuilder.Placer p, int dx, int dy, int dz, EntityType<?> entityType) {

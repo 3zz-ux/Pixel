@@ -616,5 +616,19 @@
   "gui.backpackmod.hud_opt_passive": "Show Overhead Bar on Passive Animals",
   "gui.backpackmod.hud_opt_loot": "Live Loot Pickup Feed",
   "gui.backpackmod.hud_opt_territory": "Territory, PvP & Day HUD Strip",
-  "gui.backpackmod.hud_opt_toasts": "Slide-In Pixel Toast Notifications"
+  "gui.backpackmod.hud_opt_toasts": "Slide-In Pixel Toast Notifications",
+  "tooltip.backpackmod.exact_stack_count": "Exact Count: %s",
+  "gui.backpackmod.cfg_maxStackSize": "Max Stack Size (up to 64,000)",
+  "gui.backpackmod.cfg_unlimitedVillagerTrades": "Unlimited Villager Trades",
+  "gui.backpackmod.cfg_villagerRefreshAnytime": "Refresh Villager Trades Anytime",
+  "gui.backpackmod.villager_refresh_btn": "↻ Reroll",
+  "gui.backpackmod.villager_refresh_tip": "Click to refresh and randomize this Villager's trades!",
+  "message.backpackmod.villager_refresh_unavailable": "Cannot refresh trades for this merchant.",
+  "message.backpackmod.villager_refresh_locked": "You can only refresh novice villagers (Admin setting).",
+  "message.backpackmod.mob_trap_switched_on": "✅ Mob Trap Spawners ON (16 Turbo Spawners Active)",
+  "message.backpackmod.mob_trap_switched_off": "⛔ Mob Trap Spawners OFF — Cleared %s mobs to save performance",
+  "message.backpackmod.dps_dummy_readout": "⚔ Hit: %s  |  Total: %s (%s hits)  |  DPS: %s/s",
+  "message.backpackmod.duel_arena_teleported": "⚔ Teleported to the Pixel Spawn 1v1 Duel Arena! Prepare to fight...",
+  "message.backpackmod.duel_countdown": "⚔ Duel starts in %s...",
+  "message.backpackmod.duel_fight_go": "⚔ FIGHT!"
 }

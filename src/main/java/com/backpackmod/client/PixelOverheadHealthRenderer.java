@@ -98,6 +98,7 @@ public final class PixelOverheadHealthRenderer {
             for (Entity e : level.getEntities(player, searchBox)) {
                 if (!(e instanceof LivingEntity le)) continue;
                 if (le == player || !le.isAlive() || le.isSpectator() || le.isInvisibleTo(player)) continue;
+                if (le instanceof ArmorStand && le.entityTags().contains(com.backpackmod.PixelDpsDummyManager.DUMMY_TAG)) continue;
                 if (le instanceof ArmorStand) continue;
 
                 boolean isBoss = le.getMaxHealth() >= 80f;

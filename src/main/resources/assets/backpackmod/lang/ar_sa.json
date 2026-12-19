@@ -616,5 +616,19 @@
   "gui.backpackmod.hud_opt_passive": "إظهار شريط الدم للحيوانات المسالمة",
   "gui.backpackmod.hud_opt_loot": "إشعارات التقاط الأغراض المباشرة",
   "gui.backpackmod.hud_opt_territory": "شريط الأرض وحالة الـ PvP واليوم",
-  "gui.backpackmod.hud_opt_toasts": "بطاقات الإشعارات المنبثقة الفخمة"
+  "gui.backpackmod.hud_opt_toasts": "بطاقات الإشعارات المنبثقة الفخمة",
+  "tooltip.backpackmod.exact_stack_count": "الكمية الدقيقة: %s",
+  "gui.backpackmod.cfg_maxStackSize": "الحد الأقصى للستاك (حتى 64,000)",
+  "gui.backpackmod.cfg_unlimitedVillagerTrades": "شراء لا نهائي من القرويين",
+  "gui.backpackmod.cfg_villagerRefreshAnytime": "تحديث عروض القروي بأي وقت",
+  "gui.backpackmod.villager_refresh_btn": "↻ تحديث",
+  "gui.backpackmod.villager_refresh_tip": "اضغط لتغيير وتحديث عروض هذا القروي فوراً!",
+  "message.backpackmod.villager_refresh_unavailable": "لا يمكن تحديث عروض هذا التاجر.",
+  "message.backpackmod.villager_refresh_locked": "التحديث مسموح للقروي الجديد فقط (حسب إعداد الأدمن).",
+  "message.backpackmod.mob_trap_switched_on": "✅ تم تشغيل سبونر الموب تراب (16 سبونر نشط)",
+  "message.backpackmod.mob_trap_switched_off": "⛔ تم إطفاء سبونر الموب تراب — تم تنظيف %s وحش لتخفيف اللاق",
+  "message.backpackmod.dps_dummy_readout": "⚔ الضربة: %s  |  المجموع: %s (%s ضربة)  |  DPS: %s/ث",
+  "message.backpackmod.duel_arena_teleported": "⚔ تم نقلكم تلقائياً إلى حلبة النزال 1v1 في سبون بكسل! استعدوا...",
+  "message.backpackmod.duel_countdown": "⚔ يبدأ النزال خلال %s...",
+  "message.backpackmod.duel_fight_go": "⚔ ابدأ القتال!"
 }

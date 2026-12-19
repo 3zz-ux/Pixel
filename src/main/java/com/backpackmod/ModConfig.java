@@ -44,6 +44,9 @@ public final class ModConfig {
     public int afkTimeoutSeconds = 180;
     public int maxChunkAnchorsPerPlayer = 2;
     public boolean gravestoneEnabled = true;
+    public int maxStackSize = 64000;
+    public boolean unlimitedVillagerTrades = true;
+    public boolean villagerRefreshAnytime = true;
 
     public static ModConfig get() {
         return instance;
@@ -117,6 +120,7 @@ public final class ModConfig {
         claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 1000);
         afkTimeoutSeconds = clamp(afkTimeoutSeconds, 30, 1800);
         maxChunkAnchorsPerPlayer = clamp(maxChunkAnchorsPerPlayer, 1, 16);
+        maxStackSize = clamp(maxStackSize, 64, 64000);
     }
 
     public static List<String> keys() {
@@ -144,7 +148,10 @@ public final class ModConfig {
                 "smartMobGriefControl",
                 "afkTimeoutSeconds",
                 "maxChunkAnchorsPerPlayer",
-                "gravestoneEnabled"
+                "gravestoneEnabled",
+                "maxStackSize",
+                "unlimitedVillagerTrades",
+                "villagerRefreshAnytime"
         );
     }
 
@@ -174,6 +181,9 @@ public final class ModConfig {
         map.put("afkTimeoutSeconds", afkTimeoutSeconds);
         map.put("maxChunkAnchorsPerPlayer", maxChunkAnchorsPerPlayer);
         map.put("gravestoneEnabled", gravestoneEnabled);
+        map.put("maxStackSize", maxStackSize);
+        map.put("unlimitedVillagerTrades", unlimitedVillagerTrades);
+        map.put("villagerRefreshAnytime", villagerRefreshAnytime);
         return map;
     }
 
@@ -208,6 +218,9 @@ public final class ModConfig {
                 case "afktimeoutseconds" -> afkTimeoutSeconds = Integer.parseInt(v);
                 case "maxchunkanchorsperplayer" -> maxChunkAnchorsPerPlayer = Integer.parseInt(v);
                 case "gravestoneenabled" -> gravestoneEnabled = parseBoolStrict(v);
+                case "maxstacksize" -> maxStackSize = Integer.parseInt(v);
+                case "unlimitedvillagertrades" -> unlimitedVillagerTrades = parseBoolStrict(v);
+                case "villagerrefreshanytime" -> villagerRefreshAnytime = parseBoolStrict(v);
                 default -> { return false; }
             }
             sanitize();

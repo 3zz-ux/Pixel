@@ -238,6 +238,7 @@ public class PixelAdminScreen extends Screen {
 
     private static int stepForKey(String key) {
         return switch (key) {
+            case "maxStackSize" -> 1000;
             case "maxFlattenerBlocks" -> 256;
             case "afkTimeoutSeconds" -> 30;
             case "veinMinerMaxBlocks", "treeCapitatorMaxLogs" -> 16;

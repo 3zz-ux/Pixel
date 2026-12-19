@@ -65,6 +65,7 @@ public class BackpackMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(PixelAdminPayloads.AdminActionPayload.TYPE, PixelAdminPayloads.AdminActionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.SyncHudStatePayload.TYPE, PixelHudPayloads.SyncHudStatePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PixelHudPayloads.PixelToastPayload.TYPE, PixelHudPayloads.PixelToastPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(VillagerRefreshPayload.TYPE, VillagerRefreshPayload.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(OpenBackpackPayload.TYPE,
                 (payload, ctx) -> BackpackLogic.openEquipped(ctx.player()));
@@ -88,6 +89,8 @@ public class BackpackMod implements ModInitializer {
                 (payload, ctx) -> PadlockManager.handleAction(ctx.player(), payload));
         ServerPlayNetworking.registerGlobalReceiver(PixelAdminPayloads.AdminActionPayload.TYPE,
                 (payload, ctx) -> PixelAdminManager.handleAction(ctx.player(), payload));
+        ServerPlayNetworking.registerGlobalReceiver(VillagerRefreshPayload.TYPE,
+                (payload, ctx) -> PixelVillagerTradeHelper.handleRefreshRequest(ctx.player()));
 
         // World persistence lifecycle
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -159,6 +162,10 @@ public class BackpackMod implements ModInitializer {
             if (held.is(ModRegistry.PIXEL_LAND_CLAIM)) return InteractionResult.PASS;
             var hitPos = hitResult.getBlockPos();
             var state = level.getBlockState(hitPos);
+            // Mob Trap ON/OFF Power Switch (toggles all 16 spawners cleanly to eliminate lag!)
+            if (hand == InteractionHand.MAIN_HAND && ProtectedStructureManager.tryToggleMobTrapSwitch(player, level, hitPos)) {
+                return InteractionResult.SUCCESS;
+            }
             // Shift + Right-Click your locked container/door (when not placing a block) to open the Padlock Manager GUI
             if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp
                     && !isBlockModifyingItem(held)
@@ -286,6 +293,7 @@ public class BackpackMod implements ModInitializer {
             SitHandler.tick(server);
             ClaimManager.tick(server);
             ProtectedStructureManager.tick(server);
+            PixelDpsDummyManager.tick(server);
             GravestoneManager.tick(server);
             ChunkAnchorManager.tick(server);
             PixelSocialManager.tick(server);

@@ -337,11 +337,11 @@ public final class StructureBuilder {
             if (entityUuid != null) spawnedEntities.add(entityUuid);
         }
 
-        public void registerProtectedBounds(Bounds bounds, String label) {
-            registerProtectedBounds(bounds, label, false, true);
+        public String registerProtectedBounds(Bounds bounds, String label) {
+            return registerProtectedBounds(bounds, label, false, true);
         }
 
-        public void registerProtectedBounds(Bounds bounds, String label, boolean safeZone, boolean allowMobSpawns) {
+        public String registerProtectedBounds(Bounds bounds, String label, boolean safeZone, boolean allowMobSpawns) {
             Bounds shifted = new Bounds(
                     bounds.minX() + offX, bounds.maxX() + offX,
                     bounds.minY() + offY, bounds.maxY() + offY,
@@ -350,6 +350,7 @@ public final class StructureBuilder {
             String id = ProtectedStructureManager.registerFromBounds(
                     level, origin, shifted, rotation, label, safeZone, allowMobSpawns);
             if (id != null) protectedBoxIds.add(id);
+            return id;
         }
 
         public void clearIfNotAir(int dx, int dy, int dz) {

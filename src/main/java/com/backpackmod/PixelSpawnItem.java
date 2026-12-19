@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.DyeColor;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
@@ -104,30 +106,72 @@ public class PixelSpawnItem extends Item {
         BlockState hangingLantern = Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
         BlockState water = Blocks.WATER.defaultBlockState();
 
-        // 1. AUTO-FLATTEN & SOLID FOUNDATION (89x89 footprint, Y = -5..0 solid, Y = 1..36 cleared cleanly)
-        for (int x = -44; x <= 44; x++) {
-            for (int z = -44; z <= 44; z++) {
-                for (int y = 1; y <= 36; y++) {
-                    p.clearIfNotAir(x, y, z);
+        // 1. AUTO-FLATTEN CITY + 20-BLOCK OUTER BUFFER & SMOOTH TERRAIN BLENDING ([-64..64])
+        // Ensures NO mountains, cliffs, trees, or water pits block any of the 4 outer town gates!
+        for (int x = -64; x <= 64; x++) {
+            for (int z = -64; z <= 64; z++) {
+                int outerDist = Math.max(Math.abs(x), Math.abs(z)) - 44;
+                if (outerDist <= 0) {
+                    for (int y = 1; y <= 36; y++) {
+                        p.clearIfNotAir(x, y, z);
+                    }
+                    p.set(x, -5, z, stone);
+                    p.set(x, -4, z, stone);
+                    p.set(x, -3, z, stone);
+                    p.set(x, -2, z, dirt);
+                    p.set(x, -1, z, dirt);
+                    p.set(x, 0, z, grass);
+                } else if (outerDist <= 12) {
+                    // Completely flat 12-block apron right outside all 4 walls & gates
+                    for (int y = 1; y <= 36; y++) {
+                        p.clearIfNotAir(x, y, z);
+                    }
+                    for (int y = -4; y <= -2; y++) {
+                        if (!p.level().getBlockState(p.worldPos(x, y, z)).isSolidRender()) {
+                            p.set(x, y, z, stone);
+                        }
+                    }
+                    if (!p.level().getBlockState(p.worldPos(x, -1, z)).isSolidRender()) {
+                        p.set(x, -1, z, dirt);
+                    }
+                    p.set(x, 0, z, grass);
+                } else {
+                    // Smooth natural stepped hill blending from 13..20 blocks outside the walls
+                    int startClearY = Math.max(1, (outerDist - 12) * 2);
+                    for (int y = startClearY; y <= 36; y++) {
+                        p.clearIfNotAir(x, y, z);
+                    }
+                    // Keep the 4 extended gate road corridors flat all the way out to 64!
+                    boolean roadCorridor = Math.abs(x) <= 4 || Math.abs(z) <= 4;
+                    if (roadCorridor) {
+                        for (int y = 1; y < startClearY; y++) {
+                            p.clearIfNotAir(x, y, z);
+                        }
+                        if (!p.level().getBlockState(p.worldPos(x, -1, z)).isSolidRender()) {
+                            p.set(x, -1, z, dirt);
+                        }
+                        p.set(x, 0, z, grass);
+                    }
                 }
-                p.set(x, -5, z, stone);
-                p.set(x, -4, z, stone);
-                p.set(x, -3, z, stone);
-                p.set(x, -2, z, dirt);
-                p.set(x, -1, z, dirt);
-                p.set(x, 0, z, grass);
             }
         }
 
-        // 2. GRAND CARDINAL AVENUES & CONNECTING BRANCH ROADS
-        // North-South & East-West 5-wide main roads
-        for (int i = -43; i <= 43; i++) {
+        // 2. GRAND CARDINAL AVENUES (extending 16 blocks OUTSIDE all 4 gates!) & CONNECTING BRANCH ROADS
+        for (int i = -60; i <= 60; i++) {
             for (int w = -2; w <= 2; w++) {
                 BlockState pave = (Math.abs(w) == 2) ? polishedDeepslate
                         : ((Math.abs(i + w) % 5 == 0) ? mossyBricks : stoneBricks);
                 p.set(w, 0, i, pave);
                 p.set(i, 0, w, pave);
             }
+        }
+        // Roadside lampposts along the 4 outer extended gateway avenues
+        int[] outerLampDist = { -58, -50, 50, 58 };
+        for (int d : outerLampDist) {
+            placeLamppost(p, -3, d, polishedDeepslate, oakFence, lantern);
+            placeLamppost(p, 3, d, polishedDeepslate, oakFence, lantern);
+            placeLamppost(p, d, -3, polishedDeepslate, oakFence, lantern);
+            placeLamppost(p, d, 3, polishedDeepslate, oakFence, lantern);
         }
         // Branch road to Mob Trap entrance (North-East: X = 2..30 along Z = -32..-30, plus entry apron)
         for (int x = 3; x <= 31; x++) {
@@ -249,34 +293,43 @@ public class PixelSpawnItem extends Item {
             p.set(0, 1, -10, ModRegistry.PIXEL_WAYSTONE_BLOCK.defaultBlockState());
         }
 
-        // Glowing Welcome & Directory Signs flanking the Arrival Pad
+        // Glowing Arabic Welcome & Directory Signs flanking the Arrival Pad
         placeGlowingSign(p, -3, 1, -8, 0, DyeColor.YELLOW,
-                "★ PIXEL SERVER ★", "Welcome Home!", "Safe Zone Active", "No Grief / No PvP");
+                "★ سبون بكسل ★", "أهلاً بك في السيرفر", "منطقة آمنة ومحمية", "شفاء تلقائي ولا جوع");
         placeGlowingSign(p, 3, 1, -8, 0, DyeColor.CYAN,
-                "◄ West: Market", "NE: XP Mob Trap", "SE: 1v1 Arena", "South: Village ▼");
+                "◄ الغرب: السوق والتاجر", "شمال شرق: الموب تراب", "جنوب شرق: حلبة 1v1", "الجنوب: القرية والمكتبة ▼");
 
         // 5. IDEA 2 — PIXEL MARKET QUARTER (WEST WING: X = -38..-18, Z = -11..11)
         buildMarketQuarter(p);
 
         // 6. IDEA 3 — INTEGRATED PROTECTED 16-SPAWNER MOB TRAP 3.0 (NORTH-EAST: offset (28, 0, -34))
-        // Mob Trap registers its own sub-box with allowMobSpawns = true so its 16 spawners run nonstop inside Spawn!
+        // Mob Trap registers its own sub-box with allowMobSpawns = true & its own ON/OFF lag-free power switch!
         PixelMobTrapItem.buildMobTrap(p.offset(28, 0, -34));
         placeGlowingSign(p, 26, 1, -30, 8, DyeColor.LIME,
-                "★ XP MOB TRAP ★", "16 Turbo Spawners", "Sweep Stairs Inside", "Protected Farm");
+                "★ موب تراب بكسل ★", "16 سبونر سريع", "زر تشغيل وإطفاء بالداخل", "درج للضرب الجماعي");
 
-        // 7. IDEA 4 — VILLAGE QUARTER (4 COHESIVE MEDIEVAL STARTER HOUSES + VILLAGERS)
+        // 7. IDEA 4 — VILLAGE QUARTER (4 COHESIVE MEDIEVAL STARTER HOUSES + VILLAGERS WITH FULL TRADES)
         buildAdventurersInn(p, -36, -34);        // NW: X = -36..-22, Z = -34..-22
         buildBlacksmithForge(p, -36, 18);        // SW: X = -36..-22, Z = 18..30
         buildFarmersCottage(p, -16, 19);         // SW-Center: X = -16..-5, Z = 19..31 (+ Garden Z = 32..37)
         buildArcaneLibrary(p, 5, 19);            // SE-Center: X = 5..16, Z = 19..31 (Full Lv.30 Enchanting!)
 
-        // 8. IDEA 5 — MINI 1v1 DUEL ARENA (SOUTH-EAST: X = 21..39, Z = 17..35)
+        // 8. IDEA 5 — MINI 1v1 DUEL ARENA (SOUTH-EAST: X = 21..39, Z = 17..35) + DPS TRAINING DUMMY
         buildDuelArena(p, 30, 26);
         placeGlowingSign(p, 27, 1, 16, 8, DyeColor.RED,
-                "⚔ 1v1 DUEL ARENA ⚔", "Challenge via [P]", "Safe Non-Lethal", "Spectators Welcome");
+                "⚔ حلبة النزال 1v1 ⚔", "تحدَّ لاعب من زر [P]", "انتقال تلقائي للحلبة", "بدون خسارة أغراض!");
+        buildDpsDummyStation(p, 19, 21);
 
-        // 9. PARK GARDENS, MINI TREES & AVENUE LAMPPOSTS
-        buildParkGarden(p, -15, -33); // Cozy North-West Pocket Park with benches & flowers!
+        // 9. GRAND ILLUMINATED NETHER PORTAL PAVILION (North-West Plaza: X = -15..-6, Z = -34..-24)
+        buildNetherPortalPavilion(p, -15, -33);
+        // Connecting walkway from North Avenue straight to the Nether Portal
+        for (int x = -5; x <= -3; x++) {
+            for (int z = -29; z <= -27; z++) p.set(x, 0, z, stoneBricks);
+        }
+
+        // 10 ROAMING LIVELY VILLAGERS walking around the Plaza, Market & Village streets (all with full trades!)
+        spawnRoamingSpawnVillagers(p);
+
         int[][] treeSpots = {
                 {-40, -38}, {-40, 38}, {40, 38}, {-19, -39}, {-19, 39}, {19, 39},
                 {-15, -16}, {12, -18}, {12, -28}, {-40, -16}, {-40, 16}
@@ -327,13 +380,24 @@ public class PixelSpawnItem extends Item {
             // Register the Plaza Waystone as a Global Public Waystone so every player can warp back to Spawn!
             BlockPos wsPos = p.worldPos(0, 1, -10);
             WaystoneManager.addEntry(
-                    "★ Pixel Spawn",
+                    "★ سبون بكسل",
                     sl.dimension().identifier().toString(),
                     wsPos.getX() + 0.5, wsPos.getY() + 1.0, wsPos.getZ() + 0.5,
                     spawnYaw, 0.0f,
                     "00000000-0000-0000-0000-000000000000",
                     "Pixel Server",
                     true, true, 0, true
+            );
+
+            // Register the 1v1 Duel Arena Red & Blue fighter pads so accepted 1v1 duels auto-teleport here!
+            BlockPos redPad = p.worldPos(26, 1, 26);
+            BlockPos bluePad = p.worldPos(34, 1, 26);
+            BlockPos arenaCenter = p.worldPos(30, 1, 26);
+            ProtectedStructureManager.registerDuelArena(
+                    sl,
+                    redPad, p.rotateYaw(-90.0f),
+                    bluePad, p.rotateYaw(90.0f),
+                    arenaCenter
             );
         }
     }
@@ -432,7 +496,7 @@ public class PixelSpawnItem extends Item {
         }
 
         placeGlowingSign(p, -18, 1, -3, 12, DyeColor.YELLOW,
-                "★ PIXEL MARKET ★", "Click Merchant", "Official Shop &", "Player Market");
+                "★ سوق بكسل ★", "اضغط على التاجر", "المتجر الرسمي و", "سوق اللاعبين");
     }
 
     private static void buildMarketStall(StructureBuilder.Placer p, int startX, int startZ,
@@ -573,7 +637,7 @@ public class PixelSpawnItem extends Item {
         p.set(x0 + 3, 2, z0 + 7, Blocks.OAK_PRESSURE_PLATE.defaultBlockState());
         p.set(x0 + 10, 1, z0 + 7, Blocks.OAK_FENCE.defaultBlockState());
         p.set(x0 + 10, 2, z0 + 7, Blocks.OAK_PRESSURE_PLATE.defaultBlockState());
-        spawnVillageNpc(p, x0 + 7, 1, z0 + 5, 0f, VillagerProfession.CLERIC, "Innkeeper");
+        spawnVillageNpc(p, x0 + 7, 1, z0 + 5, 0f, VillagerProfession.CLERIC, "صاحب النُّزل");
     }
 
     private static void buildBlacksmithForge(StructureBuilder.Placer p, int x0, int z0) {
@@ -589,7 +653,7 @@ public class PixelSpawnItem extends Item {
         p.set(x0 + 11, 1, z0 + 9, Blocks.SMITHING_TABLE.defaultBlockState());
         p.set(x0 + 2, 1, z0 + 4, Blocks.BARREL.defaultBlockState());
         p.set(x0 + 2, 1, z0 + 5, Blocks.CHEST.defaultBlockState());
-        spawnVillageNpc(p, x0 + 7, 1, z0 + 6, 180f, VillagerProfession.WEAPONSMITH, "Blacksmith");
+        spawnVillageNpc(p, x0 + 7, 1, z0 + 6, 180f, VillagerProfession.WEAPONSMITH, "الحداد");
     }
 
     private static void buildFarmersCottage(StructureBuilder.Placer p, int x0, int z0) {
@@ -618,7 +682,7 @@ public class PixelSpawnItem extends Item {
                 }
             }
         }
-        spawnVillageNpc(p, x0 + 6, 1, z0 + 6, 180f, VillagerProfession.FARMER, "Village Farmer");
+        spawnVillageNpc(p, x0 + 6, 1, z0 + 6, 180f, VillagerProfession.FARMER, "المزارع");
     }
 
     private static void buildArcaneLibrary(StructureBuilder.Placer p, int x0, int z0) {
@@ -641,7 +705,9 @@ public class PixelSpawnItem extends Item {
         }
         p.set(x0 + 2, 1, z0 + 2, Blocks.LECTERN.defaultBlockState());
         p.set(x0 + 9, 1, z0 + 2, Blocks.BREWING_STAND.defaultBlockState());
-        spawnVillageNpc(p, x0 + 3, 1, z0 + 4, 180f, VillagerProfession.LIBRARIAN, "Arcane Librarian");
+        spawnVillageNpc(p, x0 + 3, 1, z0 + 4, 180f, VillagerProfession.LIBRARIAN, "أمين المكتبة");
+        placeGlowingSign(p, x0 + 4, 1, z0 - 1, 8, DyeColor.LIGHT_BLUE,
+                "★ مكتبة التطوير ★", "تطوير لفل 30 كامل", "مفتوحة للجميع", "سبون بكسل");
     }
 
     // ---- District 5: Mini 1v1 Duel Arena (centered at cx=30, cz=26, 19x19) ----
@@ -723,36 +789,125 @@ public class PixelSpawnItem extends Item {
         p.set(cx + 4, 2, cz - outerR + 1, stairS);
     }
 
-    // ---- Cozy Pocket Park Garden (X = -15..-6, Z = -33..-22) ----
-    private static void buildParkGarden(StructureBuilder.Placer p, int x0, int z0) {
-        BlockState gravel = Blocks.STONE_BRICKS.defaultBlockState();
-        BlockState oakStairN = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH);
-        BlockState oakStairS = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH);
-        BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
-        BlockState lantern = Blocks.LANTERN.defaultBlockState();
-        BlockState leaves = Blocks.OAK_LEAVES.defaultBlockState();
+    // ---- Grand Illuminated Nether Portal Pavilion (X = -15..-6, Z = -33..-24) ----
+    private static void buildNetherPortalPavilion(StructureBuilder.Placer p, int x0, int z0) {
+        BlockState blackstone = Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+        BlockState gilded = Blocks.GILDED_BLACKSTONE.defaultBlockState();
+        BlockState crying = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+        BlockState obsidian = Blocks.OBSIDIAN.defaultBlockState();
+        BlockState portalX = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.X);
+        BlockState soulLantern = Blocks.SOUL_LANTERN.defaultBlockState();
+        BlockState gold = Blocks.GOLD_BLOCK.defaultBlockState();
 
+        // Ornate dark basalt/blackstone courtyard platform (10x10)
         for (int x = x0; x <= x0 + 9; x++) {
             for (int z = z0; z <= z0 + 9; z++) {
                 boolean rim = (x == x0 || x == x0 + 9 || z == z0 || z == z0 + 9);
-                boolean entrance = (z == z0 + 9 && (x == x0 + 4 || x == x0 + 5));
-                if (rim && !entrance) {
-                    p.set(x, 1, z, ((x + z) % 3 == 0) ? fence : leaves);
-                } else if (x == x0 + 4 || x == x0 + 5 || z == z0 + 4 || z == z0 + 5) {
-                    p.set(x, 0, z, gravel);
-                }
+                boolean accent = (x == x0 + 2 || x == x0 + 7) && (z == z0 + 2 || z == z0 + 7);
+                p.set(x, 0, z, rim ? gilded : (accent ? crying : blackstone));
             }
         }
-        // Central park lamp + cozy oak benches
-        p.set(x0 + 4, 1, z0 + 4, fence);
-        p.set(x0 + 4, 2, z0 + 4, fence);
-        p.set(x0 + 4, 3, z0 + 4, lantern);
-        p.set(x0 + 2, 1, z0 + 3, oakStairS);
-        p.set(x0 + 3, 1, z0 + 3, oakStairS);
-        p.set(x0 + 6, 1, z0 + 6, oakStairN);
-        p.set(x0 + 7, 1, z0 + 6, oakStairN);
-        p.set(x0 + 2, 1, z0 + 7, Blocks.POPPY.defaultBlockState());
-        p.set(x0 + 7, 1, z0 + 2, Blocks.CORNFLOWER.defaultBlockState());
+        // Corner decorative pillars with glowing Soul Lanterns
+        int[][] corners = { {x0, z0}, {x0 + 9, z0}, {x0, z0 + 9}, {x0 + 9, z0 + 9} };
+        for (int[] c : corners) {
+            p.set(c[0], 1, c[1], gilded);
+            p.set(c[0], 2, c[1], crying);
+            p.set(c[0], 3, c[1], soulLantern);
+        }
+
+        // Grand 5-wide x 6-tall Nether Portal centered at X = x0+2..x0+6, Z = z0+4
+        // Complete the full Obsidian frame FIRST so neighbor updates keep every portal block intact & glowing!
+        int pz = z0 + 4;
+        for (int dx = 2; dx <= 6; dx++) {
+            p.set(x0 + dx, 1, pz, (dx == 2 || dx == 6) ? crying : obsidian);
+            p.set(x0 + dx, 6, pz, (dx == 2 || dx == 6) ? crying : obsidian);
+        }
+        for (int y = 2; y <= 5; y++) {
+            p.set(x0 + 2, y, pz, obsidian);
+            p.set(x0 + 6, y, pz, obsidian);
+        }
+        for (int y = 2; y <= 5; y++) {
+            for (int dx = 3; dx <= 5; dx++) {
+                p.set(x0 + dx, y, pz, portalX);
+            }
+        }
+        // Crown crest & front steps
+        p.set(x0 + 4, 7, pz, gold);
+        p.set(x0 + 3, 7, pz, soulLantern);
+        p.set(x0 + 5, 7, pz, soulLantern);
+        BlockState step = Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH);
+        for (int dx = 3; dx <= 5; dx++) {
+            p.set(x0 + dx, 1, pz + 1, step);
+        }
+
+        placeGlowingSign(p, x0 + 8, 1, z0 + 6, 4, DyeColor.MAGENTA,
+                "★ بوابة النذر ★", "جاهزة ومفتوحة للجميع", "انتقل لعالم النذر", "سبون بكسل");
+    }
+
+    // ---- DPS Combat Training Dummy Station right outside the 1v1 Duel Arena ----
+    private static void buildDpsDummyStation(StructureBuilder.Placer p, int cx, int cz) {
+        BlockState deepslate = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+        BlockState target = Blocks.TARGET.defaultBlockState();
+        BlockState fence = Blocks.OAK_FENCE.defaultBlockState();
+        BlockState lantern = Blocks.LANTERN.defaultBlockState();
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                p.set(cx + dx, 0, cz + dz, (dx == 0 && dz == 0) ? target : deepslate);
+            }
+        }
+        p.set(cx + 1, 1, cz - 1, fence);
+        p.set(cx + 1, 2, cz - 1, lantern);
+        p.set(cx + 1, 1, cz + 1, fence);
+        p.set(cx + 1, 2, cz + 1, lantern);
+
+        placeGlowingSign(p, cx - 1, 1, cz - 2, 8, DyeColor.ORANGE,
+                "⚔ دمية اختبار الدمج", "اضرب لتجربة سلاحك", "تحسب الضربة والـ DPS", "تجمع دمجك بالكامل!");
+
+        if (p.level() instanceof ServerLevel sl) {
+            BlockPos wp = p.worldPos(cx, 1, cz);
+            float yaw = p.rotateYaw(90.0f); // faces West toward approaching players
+            ArmorStand dummy = PixelDpsDummyManager.spawnDpsDummy(
+                    sl, wp.getX() + 0.5, wp.getY(), wp.getZ() + 0.5, yaw);
+            if (dummy != null) p.trackSpawnedEntity(dummy.getUUID());
+        }
+    }
+
+    // ---- Lively Roaming Villagers throughout Pixel Spawn ----
+    private static void spawnRoamingSpawnVillagers(StructureBuilder.Placer p) {
+        if (!(p.level() instanceof ServerLevel sl)) return;
+        Object[][] specs = {
+                { -7, -6, VillagerProfession.FARMER },
+                { 7, -6, VillagerProfession.LIBRARIAN },
+                { -7, 7, VillagerProfession.MASON },
+                { 7, 7, VillagerProfession.SHEPHERD },
+                { -15, 0, VillagerProfession.FISHERMAN },
+                { 14, 0, VillagerProfession.BUTCHER },
+                { 0, 14, VillagerProfession.CARTOGRAPHER },
+                { -24, 13, VillagerProfession.ARMORER },
+                { 18, -14, VillagerProfession.TOOLSMITH },
+                { -24, -15, VillagerProfession.FLETCHER }
+        };
+        for (Object[] sp : specs) {
+            int dx = (Integer) sp[0];
+            int dz = (Integer) sp[1];
+            @SuppressWarnings("unchecked")
+            ResourceKey<VillagerProfession> prof = (ResourceKey<VillagerProfession>) sp[2];
+            BlockPos pos = p.worldPos(dx, 1, dz);
+            Villager v = EntityTypes.VILLAGER.create(sl, EntitySpawnReason.STRUCTURE);
+            if (v == null) continue;
+            float yaw = p.rotateYaw((dx * 37 + dz * 19) % 360);
+            v.snapTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, yaw, 0.0f);
+            v.setNoAi(false); // Freely roams around Pixel Spawn!
+            v.setInvulnerable(true);
+            v.setPersistenceRequired();
+            v.setVillagerData(v.getVillagerData()
+                    .withProfession(sl.registryAccess(), prof)
+                    .withLevel(2));
+            PixelVillagerTradeHelper.populateOffersForCurrentLevel(sl, v);
+            sl.addFreshEntity(v);
+            p.trackSpawnedEntity(v.getUUID());
+        }
     }
 
     // ---- Helpers ----
@@ -840,6 +995,7 @@ public class PixelSpawnItem extends Item {
         v.setVillagerData(v.getVillagerData()
                 .withProfession(sl.registryAccess(), profession)
                 .withLevel(3));
+        PixelVillagerTradeHelper.populateOffersForCurrentLevel(sl, v);
         sl.addFreshEntity(v);
         p.trackSpawnedEntity(v.getUUID());
     }
