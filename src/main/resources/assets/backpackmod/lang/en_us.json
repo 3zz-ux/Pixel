@@ -624,5 +624,7 @@
   "gui.backpackmod.map_tag_no_entry": "No Entry",
   "gui.backpackmod.map_tag_pvp": "PvP",
   "gui.backpackmod.map_grave_waypoint": "Pixel Gravestone",
-  "gui.backpackmod.map_grave_waypoint_items": "Pixel Gravestone (%s items)"
+  "gui.backpackmod.map_grave_waypoint_items": "Pixel Gravestone (%s items)",
+  "gui.backpackmod.cfg_furnace_decimal_tip": "Type any number! Below 1 smelts multiple items per tick (e.g. 0.1 = 10/tick, 0.01 = 100/tick)",
+  "gui.backpackmod.admin_apply_tip": "Apply typed value (or press Enter)"
 }

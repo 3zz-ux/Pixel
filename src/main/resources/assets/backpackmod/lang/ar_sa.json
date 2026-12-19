@@ -624,5 +624,7 @@
   "gui.backpackmod.map_tag_no_entry": "ممنوع الدخول",
   "gui.backpackmod.map_tag_pvp": "قتال PvP",
   "gui.backpackmod.map_grave_waypoint": "قبر بكسل",
-  "gui.backpackmod.map_grave_waypoint_items": "قبر بكسل (%s غرض)"
+  "gui.backpackmod.map_grave_waypoint_items": "قبر بكسل (%s غرض)",
+  "gui.backpackmod.cfg_furnace_decimal_tip": "اكتب أي رقم! الأرقام أقل من 1 تطبخ عدة أغراض في التيك الواحد (مثل 0.1 = 10 بالتيك، 0.01 = 100 بالتيك)",
+  "gui.backpackmod.admin_apply_tip": "حفظ الرقم المكتوب (أو اضغط Enter)"
 }

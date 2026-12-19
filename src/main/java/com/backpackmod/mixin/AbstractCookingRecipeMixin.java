@@ -14,7 +14,8 @@ public abstract class AbstractCookingRecipeMixin {
     @Inject(method = "cookingTime", at = @At("HEAD"), cancellable = true)
     private void backpackmod$fast(CallbackInfoReturnable<Integer> cir) {
         if (!((Object) this instanceof CampfireCookingRecipe)) {
-            cir.setReturnValue(ModConfig.get().furnaceCookTicks);
+            int ticks = Math.max(1, (int) Math.round(ModConfig.get().furnaceCookTicks));
+            cir.setReturnValue(ticks);
         }
     }
 }

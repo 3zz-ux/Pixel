@@ -21,7 +21,7 @@ public final class ModConfig {
     private static Path configPath;
 
     public int xpMultiplier = 6;
-    public int furnaceCookTicks = 5;
+    public double furnaceCookTicks = 5.0;
     public int veinMinerMaxBlocks = 64;
     public int treeCapitatorMaxLogs = 128;
     public boolean treeCapitatorFastLeafDecay = true;
@@ -102,23 +102,23 @@ public final class ModConfig {
     }
 
     public void sanitize() {
-        xpMultiplier = clamp(xpMultiplier, 1, 100);
-        furnaceCookTicks = clamp(furnaceCookTicks, 1, 200);
-        veinMinerMaxBlocks = clamp(veinMinerMaxBlocks, 1, 256);
-        treeCapitatorMaxLogs = clamp(treeCapitatorMaxLogs, 1, 512);
-        magnetRadius = clamp(magnetRadius, 1, 16);
-        structureConfirmSeconds = clamp(structureConfirmSeconds, 0, 15);
-        hoeHarvestRadius = clamp(hoeHarvestRadius, 0, 3);
-        homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 300);
-        maxWaystonesPerPlayer = clamp(maxWaystonesPerPlayer, 1, 128);
-        maxFlattenerBlocks = clamp(maxFlattenerBlocks, 64, 16384);
-        claimUnlockCost = clamp(claimUnlockCost, 0, 1000);
-        claimUpgradeNoEntryCost = clamp(claimUpgradeNoEntryCost, 0, 1000);
-        claimUpgradeCropBoostCost = clamp(claimUpgradeCropBoostCost, 0, 1000);
-        claimUpgradeHealingCost = clamp(claimUpgradeHealingCost, 0, 1000);
-        claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 1000);
-        afkTimeoutSeconds = clamp(afkTimeoutSeconds, 30, 1800);
-        maxStackSize = clamp(maxStackSize, 64, 64000);
+        xpMultiplier = clamp(xpMultiplier, 1, 10000);
+        furnaceCookTicks = clampDouble(furnaceCookTicks, 0.001, 2000.0);
+        veinMinerMaxBlocks = clamp(veinMinerMaxBlocks, 1, 4096);
+        treeCapitatorMaxLogs = clamp(treeCapitatorMaxLogs, 1, 4096);
+        magnetRadius = clamp(magnetRadius, 1, 64);
+        structureConfirmSeconds = clamp(structureConfirmSeconds, 0, 60);
+        hoeHarvestRadius = clamp(hoeHarvestRadius, 0, 8);
+        homeTeleportCooldownSeconds = clamp(homeTeleportCooldownSeconds, 0, 3600);
+        maxWaystonesPerPlayer = clamp(maxWaystonesPerPlayer, 1, 512);
+        maxFlattenerBlocks = clamp(maxFlattenerBlocks, 64, 65536);
+        claimUnlockCost = clamp(claimUnlockCost, 0, 100000);
+        claimUpgradeNoEntryCost = clamp(claimUpgradeNoEntryCost, 0, 100000);
+        claimUpgradeCropBoostCost = clamp(claimUpgradeCropBoostCost, 0, 100000);
+        claimUpgradeHealingCost = clamp(claimUpgradeHealingCost, 0, 100000);
+        claimUpgradeNoMobCost = clamp(claimUpgradeNoMobCost, 0, 100000);
+        afkTimeoutSeconds = clamp(afkTimeoutSeconds, 10, 7200);
+        maxStackSize = clamp(maxStackSize, 1, 64000);
     }
 
     public static List<String> keys() {
@@ -191,7 +191,7 @@ public final class ModConfig {
         try {
             switch (k) {
                 case "xpmultiplier" -> xpMultiplier = Integer.parseInt(v);
-                case "furnacecookticks" -> furnaceCookTicks = Integer.parseInt(v);
+                case "furnacecookticks" -> furnaceCookTicks = Double.parseDouble(v.replace(',', '.'));
                 case "veinminermaxblocks" -> veinMinerMaxBlocks = Integer.parseInt(v);
                 case "treecapitatormaxlogs" -> treeCapitatorMaxLogs = Integer.parseInt(v);
                 case "treecapitatorfastleafdecay" -> treeCapitatorFastLeafDecay = parseBoolStrict(v);
@@ -223,6 +223,26 @@ public final class ModConfig {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    public static String formatNumber(Object value) {
+        if (value instanceof Double d) {
+            double rounded = Math.round(d * 1000.0) / 1000.0;
+            if (Math.abs(rounded - Math.rint(rounded)) < 1e-6) {
+                return String.valueOf((long) Math.rint(rounded));
+            }
+            String s = String.format(Locale.ROOT, "%.3f", rounded);
+            int end = s.length();
+            while (end > 0 && s.charAt(end - 1) == '0') end--;
+            if (end > 0 && s.charAt(end - 1) == '.') end--;
+            return s.substring(0, end);
+        }
+        return String.valueOf(value);
+    }
+
+    private static double clampDouble(double v, double min, double max) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return min;
+        return Math.max(min, Math.min(max, v));
     }
 
     private static boolean parseBoolStrict(String value) {

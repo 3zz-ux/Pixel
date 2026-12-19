@@ -21,7 +21,7 @@ public final class PixelAdminManager {
         List<PixelAdminPayloads.ConfigEntry> list = new ArrayList<>();
         for (Map.Entry<String, Object> e : ModConfig.get().asMap().entrySet()) {
             boolean isBool = e.getValue() instanceof Boolean;
-            list.add(new PixelAdminPayloads.ConfigEntry(e.getKey(), String.valueOf(e.getValue()), isBool));
+            list.add(new PixelAdminPayloads.ConfigEntry(e.getKey(), ModConfig.formatNumber(e.getValue()), isBool));
         }
         ServerPlayNetworking.send(sp, new PixelAdminPayloads.SyncAdminPayload(openScreen, list));
     }

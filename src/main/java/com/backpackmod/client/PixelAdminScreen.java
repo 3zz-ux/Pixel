@@ -1,22 +1,28 @@
 package com.backpackmod.client;
 
+import com.backpackmod.ModConfig;
 import com.backpackmod.ModRegistry;
 import com.backpackmod.PixelAdminPayloads;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
  * Creative-Only Pixel Admin Panel (Press O in Creative mode):
- * - Tab 0: Gameplay & World Settings (interactive toggles & steppers for all ModConfig values)
- * - Tab 1: Land Claim Pricing (unlock & upgrade costs)
+ * - Tab 0: Gameplay & World Settings (interactive toggles, smart steppers & direct typed numeric inputs!)
+ * - Tab 1: Land Claim Pricing (unlock & upgrade costs with direct typed inputs)
  * - Tab 2: Shop & Server Admin Tools (Shop Editor, Merchant NPC, Reset Shop, Clear Market, Reload Config)
  */
 public class PixelAdminScreen extends Screen {
@@ -25,9 +31,14 @@ public class PixelAdminScreen extends Screen {
     private static final int HEADER_H = 26;
     private static final int ROWS_PER_PAGE = 6;
 
+    private static final double[] FURNACE_PRESETS = {
+            0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0, 100.0, 200.0
+    };
+
     private PixelAdminPayloads.SyncAdminPayload data;
     private int tab = 0; // 0 = Gameplay Config, 1 = Claim Pricing, 2 = Admin Tools
     private int configPage = 0;
+    private final Map<String, EditBox> numberInputs = new LinkedHashMap<>();
 
     public PixelAdminScreen(PixelAdminPayloads.SyncAdminPayload data) {
         super(Component.translatable("gui.backpackmod.admin_title"));
@@ -73,9 +84,14 @@ public class PixelAdminScreen extends Screen {
         return out;
     }
 
+    private static boolean isDecimalKey(String key) {
+        return "furnaceCookTicks".equals(key);
+    }
+
     @Override
     protected void rebuildWidgets() {
         clearWidgets();
+        numberInputs.clear();
         int x = px();
         int y = py();
 
@@ -125,16 +141,65 @@ public class PixelAdminScreen extends Screen {
                         .withStyle(cur ? ChatFormatting.GREEN : ChatFormatting.GRAY, ChatFormatting.BOLD);
                 addRenderableWidget(Button.builder(lbl,
                         b -> send(PixelAdminPayloads.ACT_SET_CONFIG, e.key(), String.valueOf(!cur)))
-                        .bounds(x + PANEL_W - 96, rowY + 4, 80, 18).build());
+                        .bounds(x + PANEL_W - 96, rowY + 2, 80, 18).build());
             } else {
-                int step = stepForKey(e.key());
-                int curVal = parseIntSafe(e.value(), 0);
-                addRenderableWidget(Button.builder(Component.literal("-" + step).withStyle(ChatFormatting.RED),
-                        b -> send(PixelAdminPayloads.ACT_SET_CONFIG, e.key(), String.valueOf(Math.max(0, curVal - step))))
-                        .bounds(x + PANEL_W - 140, rowY + 4, 34, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("+" + step).withStyle(ChatFormatting.GREEN),
-                        b -> send(PixelAdminPayloads.ACT_SET_CONFIG, e.key(), String.valueOf(curVal + step)))
-                        .bounds(x + PANEL_W - 50, rowY + 4, 34, 18).build());
+                final boolean decimal = isDecimalKey(e.key());
+
+                // [-] Step down button
+                addRenderableWidget(Button.builder(Component.literal("-").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                        b -> {
+                            String nextVal = decimal
+                                    ? ModConfig.formatNumber(stepFurnace(parseDoubleSafe(e.value(), 1.0), -1))
+                                    : String.valueOf(Math.max(0, parseIntSafe(e.value(), 0) - stepForKey(e.key())));
+                            send(PixelAdminPayloads.ACT_SET_CONFIG, e.key(), nextVal);
+                        })
+                        .bounds(x + PANEL_W - 156, rowY + 2, 24, 18).build());
+
+                // Direct Editable Number Box (type any custom value freely!)
+                EditBox box = new EditBox(this.font, x + PANEL_W - 129, rowY + 2, 58, 18,
+                        Component.translatable("gui.backpackmod.cfg_" + e.key()));
+                box.setMaxLength(10);
+                box.setValue(e.value());
+                box.setTextColor(0xFFFFD54F);
+                box.setResponder(s -> {
+                    StringBuilder cleaned = new StringBuilder(s.length());
+                    boolean seenDot = false;
+                    for (int i = 0; i < s.length(); i++) {
+                        char ch = s.charAt(i);
+                        if (ch >= '0' && ch <= '9') {
+                            cleaned.append(ch);
+                        } else if (decimal && (ch == '.' || ch == ',') && !seenDot) {
+                            seenDot = true;
+                            cleaned.append('.');
+                        }
+                    }
+                    String sanitized = cleaned.toString();
+                    if (!sanitized.equals(s)) {
+                        box.setValue(sanitized);
+                    }
+                });
+                if (decimal) {
+                    box.setTooltip(Tooltip.create(Component.translatable("gui.backpackmod.cfg_furnace_decimal_tip")));
+                }
+                addRenderableWidget(box);
+                numberInputs.put(e.key(), box);
+
+                // [✓] Apply typed value button
+                addRenderableWidget(Button.builder(Component.literal("✓").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+                        b -> submitInput(e.key(), box))
+                        .bounds(x + PANEL_W - 68, rowY + 2, 22, 18)
+                        .tooltip(Tooltip.create(Component.translatable("gui.backpackmod.admin_apply_tip")))
+                        .build());
+
+                // [+] Step up button
+                addRenderableWidget(Button.builder(Component.literal("+").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+                        b -> {
+                            String nextVal = decimal
+                                    ? ModConfig.formatNumber(stepFurnace(parseDoubleSafe(e.value(), 1.0), +1))
+                                    : String.valueOf(parseIntSafe(e.value(), 0) + stepForKey(e.key()));
+                            send(PixelAdminPayloads.ACT_SET_CONFIG, e.key(), nextVal);
+                        })
+                        .bounds(x + PANEL_W - 43, rowY + 2, 24, 18).build());
             }
         }
 
@@ -144,6 +209,27 @@ public class PixelAdminScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal("▶"), b -> { configPage = Math.min(maxPage, configPage + 1); rebuildWidgets(); })
                     .bounds(x + PANEL_W - 42, y + PANEL_H - 26, 28, 18).build());
         }
+    }
+
+    private void submitInput(String key, EditBox box) {
+        if (box == null) return;
+        String raw = box.getValue().trim().replace(',', '.');
+        if (raw.isEmpty() || ".".equals(raw)) return;
+        send(PixelAdminPayloads.ACT_SET_CONFIG, key, raw);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if (keyCode == 257 || keyCode == 335) { // Enter / Numpad Enter applies focused numeric box!
+            for (Map.Entry<String, EditBox> entry : numberInputs.entrySet()) {
+                if (entry.getValue().isFocused()) {
+                    submitInput(entry.getKey(), entry.getValue());
+                    return true;
+                }
+            }
+        }
+        return super.keyPressed(event);
     }
 
     private void buildToolsTab(int x, int y) {
@@ -223,16 +309,25 @@ public class PixelAdminScreen extends Screen {
             PixelUiTheme.drawCard(g, x + 10, rowY, PANEL_W - 20, 26, PixelUiTheme.COL_CARD, PixelUiTheme.COL_CARD_BORDER);
             g.text(this.font, Component.translatable("gui.backpackmod.cfg_" + e.key()),
                     x + 18, rowY + 9, PixelUiTheme.COL_TEXT_PRIMARY, true);
-
-            if (!e.isBool()) {
-                g.centeredText(this.font, Component.literal(e.value()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
-                        x + PANEL_W - 78, rowY + 9, PixelUiTheme.COL_TEXT_GOLD);
-            }
         }
 
         if (paginated && maxPage > 0) {
             g.centeredText(this.font, (configPage + 1) + " / " + (maxPage + 1),
                     x + PANEL_W / 2, y + PANEL_H - 21, PixelUiTheme.COL_TEXT_MUTED);
+        }
+    }
+
+    private static double stepFurnace(double cur, int dir) {
+        if (dir < 0) {
+            for (int i = FURNACE_PRESETS.length - 1; i >= 0; i--) {
+                if (FURNACE_PRESETS[i] < cur - 1e-6) return FURNACE_PRESETS[i];
+            }
+            return FURNACE_PRESETS[0];
+        } else {
+            for (double p : FURNACE_PRESETS) {
+                if (p > cur + 1e-6) return p;
+            }
+            return cur + 20.0;
         }
     }
 
@@ -242,7 +337,7 @@ public class PixelAdminScreen extends Screen {
             case "maxFlattenerBlocks" -> 256;
             case "afkTimeoutSeconds" -> 30;
             case "veinMinerMaxBlocks", "treeCapitatorMaxLogs" -> 16;
-            case "homeTeleportCooldownSeconds", "furnaceCookTicks", "claimUnlockCost",
+            case "homeTeleportCooldownSeconds", "claimUnlockCost",
                  "claimUpgradeNoEntryCost", "claimUpgradeCropBoostCost",
                  "claimUpgradeHealingCost", "claimUpgradeNoMobCost" -> 5;
             default -> 1;
@@ -250,6 +345,10 @@ public class PixelAdminScreen extends Screen {
     }
 
     private static int parseIntSafe(String s, int def) {
-        try { return Integer.parseInt(s); } catch (Exception e) { return def; }
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+    }
+
+    private static double parseDoubleSafe(String s, double def) {
+        try { return Double.parseDouble(s.trim().replace(',', '.')); } catch (Exception e) { return def; }
     }
 }
